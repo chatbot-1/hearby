@@ -19,12 +19,14 @@ from ..models import (
     SpotifyAccount,
     User,
 )
+from ..music import spotify
 from ..music.nowplaying import _apply, refresh, sync_taste
 from ..presence import presence
 from ..security import auth_required, limiter
 from ..textfilter import has_abuse, mask
 from ..util import clean_text, utcnow
 from ..views import me_json
+from .auth import stop_music
 
 bp = Blueprint("me", __name__)
 
@@ -33,7 +35,7 @@ bp = Blueprint("me", __name__)
 @auth_required(verified=False)
 def get_me():
     if g.user.age_verified:
-        refresh(g.user)
+        refresh(g.user, fast=True)
         db.session.commit()
     return jsonify(me=me_json(g.user))
 
@@ -56,6 +58,8 @@ def update_me():
         if body["shareMode"] not in ("live", "vibe"):
             raise bad_request("Choose live or vibe.")
         u.share_mode = body["shareMode"]
+    if "showPhoto" in body:
+        u.show_photo = bool(body["showPhoto"])
     if "privateSession" in body:
         u.private_session = bool(body["privateSession"])
         if u.private_session:
@@ -130,6 +134,12 @@ def sync():
     limiter.hit(f"sync:{g.user.id}", 10, 3600, "You synced a lot just now. Try again in a while.")
     if not sync_taste(g.user):
         raise bad_request("Couldn't reach your music account. Check it's connected, then try again.", "sync_failed")
+    sp = db.session.get(SpotifyAccount, g.user.id)
+    if sp and not sp.needs_reauth:
+        try:
+            spotify.refresh_photo(sp)
+        except spotify.SpotifyError:
+            pass  # the photo is a nicety; taste already synced
     db.session.commit()
     return jsonify(me=me_json(g.user))
 
@@ -183,6 +193,7 @@ def unhide():
 @bp.delete("/me")
 @auth_required(verified=False)
 def delete_me():
+    stop_music(g.user)
     delete_account(g.user)
     return jsonify(ok=True)
 

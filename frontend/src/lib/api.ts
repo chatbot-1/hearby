@@ -6,12 +6,17 @@ import type {
   Encounter,
   Me,
   Message,
+  Device,
   Person,
+  PlayFrom,
+  Playlist,
   RadarResult,
   Room,
+  NearbyRoom,
   RoomPreview,
   RoomSummary,
   ShareMode,
+  SpotifyTrack,
 } from './types'
 
 const TOKEN_KEY = 'hearby.token'
@@ -81,7 +86,7 @@ export const api = {
     post<{ url: string }>(`/auth/${provider}/start`, { mode }),
 
   me: () => get<{ me: Me }>('/me'),
-  updateMe: (input: Partial<{ name: string; tagline: string; shareMode: ShareMode; privateSession: boolean }>) =>
+  updateMe: (input: Partial<{ name: string; tagline: string; shareMode: ShareMode; privateSession: boolean; showPhoto: boolean }>) =>
     patch<{ me: Me }>('/me', input),
   deleteMe: () => del<{ ok: true }>('/me'),
   setTaste: (artists: string[], genres: string[]) => put<{ me: Me }>('/me/taste', { artists, genres }),
@@ -99,15 +104,46 @@ export const api = {
 
   // Rooms
   rooms: () => get<{ rooms: RoomSummary[] }>('/rooms'),
-  createRoom: (name: string, hours: number) => post<{ room: Room }>('/rooms', { name, hours }),
+  /** cell: the host's coarse area, so people nearby can find the room. Leave it out for code only. */
+  createRoom: (name: string, hours: number, cell?: string | null) => post<{ room: Room }>('/rooms', { name, hours, cell: cell ?? null }),
+  nearbyRooms: (cell: string) => get<{ rooms: NearbyRoom[] }>(`/rooms/nearby?cell=${encodeURIComponent(cell)}`),
+  setRoomListing: (code: string, cell: string | null) => post<{ room: Room }>(`/rooms/${code}/listing`, { cell }),
   roomPreview: (code: string) => get<{ room: RoomPreview }>(`/rooms/${code}/preview`),
   room: (code: string) => get<{ room: Room }>(`/rooms/${code}`),
   joinRoom: (code: string) => post<{ room: Room }>(`/rooms/${code}/join`),
   leaveRoom: (code: string) => post<{ ok: true }>(`/rooms/${code}/leave`),
   endRoom: (code: string) => post<{ ok: true }>(`/rooms/${code}/end`),
   requestSong: (code: string, text: string) => post<{ room: Room }>(`/rooms/${code}/requests`, { text }),
-  queueRequest: (code: string, id: string) => post<{ room: Room; queued: string }>(`/rooms/${code}/requests/${id}/queue`),
+  /** Queue a request. With nothing playing it starts straight away, and `playing` comes back instead of `queued`. */
+  queueRequest: (code: string, id: string, deviceId?: string) =>
+    post<{ room: Room; queued?: string; playing?: string }>(`/rooms/${code}/requests/${id}/queue`, { deviceId }),
   dismissRequest: (code: string, id: string) => post<{ room: Room }>(`/rooms/${code}/requests/${id}/dismiss`),
+  /** `queued` comes back instead when Spotify's queue was too long to jump, so it went in the queue. */
+  playRequest: (code: string, id: string, deviceId?: string) =>
+    post<{ room: Room; playing?: string; queued?: string }>(`/rooms/${code}/requests/${id}/play`, { deviceId }),
+
+  // Your Spotify (control needs Premium, a Spotify rule)
+  liked: (offset = 0) => get<{ tracks: SpotifyTrack[]; next: number | null; source: 'liked' | 'top' }>(`/player/liked?offset=${offset}`),
+  playlists: (offset = 0) => get<{ playlists: Playlist[]; next: number | null }>(`/player/playlists?offset=${offset}`),
+  playlist: (id: string, offset = 0) =>
+    get<{ tracks: SpotifyTrack[]; next: number | null }>(`/player/playlists/${encodeURIComponent(id)}?offset=${offset}`),
+  searchTracks: (q: string) => get<{ tracks: SpotifyTrack[] }>(`/player/search?q=${encodeURIComponent(q)}`),
+  devices: () => get<{ devices: Device[] }>('/player/devices'),
+  /** Covers of the next songs in your Spotify queue. */
+  upNextArt: () => get<{ art: string[] }>('/player/up-next'),
+  /** A single song jumps the queue, so the list that was playing carries on after it. queued: the queue was too long to jump. */
+  play: (uri: string, from: PlayFrom, deviceId?: string) => post<{ me: Me; queued?: boolean }>('/player/play', { uri, from, deviceId }),
+  /** With nothing playing, the song starts instead (started: true). */
+  queue: (uri: string, deviceId?: string) => post<{ me: Me; started: boolean }>('/player/queue', { uri, deviceId }),
+  pause: () => post<{ me: Me }>('/player/pause'),
+  resume: (deviceId?: string) => post<{ me: Me }>('/player/resume', { deviceId }),
+  next: (deviceId?: string) => post<{ me: Me }>('/player/next', { deviceId }),
+  previous: (deviceId?: string) => post<{ me: Me }>('/player/previous', { deviceId }),
+  seek: (positionMs: number) => post<{ me: Me }>('/player/seek', { positionMs }),
+  shuffle: (on: boolean) => post<{ me: Me }>('/player/shuffle', { on }),
+  transfer: (deviceId: string) => post<{ me: Me }>('/player/transfer', { deviceId }),
+  keepGoing: (deviceId?: string) => post<{ me: Me }>('/player/keep-going', { deviceId }),
+  playerToken: () => get<{ accessToken: string; expiresIn: number }>('/player/token'),
 
   // People
   person: (id: string) => get<{ person: Person }>(`/people/${id}`),

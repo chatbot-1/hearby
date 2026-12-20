@@ -22,7 +22,7 @@ export function PersonRow({
   return (
     <div className="prow">
       <button type="button" className="prow-main" onClick={() => open(person, { context, onChange })}>
-        <Avatar id={person.id} name={person.name} size={48} />
+        <Avatar id={person.id} name={person.name} size={48} photo={person.photo} />
         <span className="prow-text">
           <span className="prow-name">
             {person.name}

@@ -59,7 +59,7 @@ BOTS = [
                     "Diljit Dosanjh", "Raftaar", "Hanumankind"],
         "genres": ["desi hip hop", "hip hop", "punjabi"],
         "tracks": [("Nanchaku", "Seedhe Maut"), ("Big Dawgs", "Hanumankind"), ("Not Like Us", "Kendrick Lamar"),
-                   ("Mirchi", "Divine"), ("Kudi Mainu", "Prabh Deep")],
+                   ("Mirchi", "Divine"), ("Suno", "Prabh Deep")],
     },
     {
         "id": "demo_tara",
@@ -69,7 +69,7 @@ BOTS = [
         "artists": ["Arooj Aftab", "Anoushka Shankar", "Norah Jones", "Nina Simone", "Kamasi Washington", "Bon Iver",
                     "A.R. Rahman", "Nujabes", "Khruangbin", "Esperanza Spalding"],
         "genres": ["jazz", "indian classical", "soul", "ambient"],
-        "tracks": [("Mohabbat", "Arooj Aftab"), ("Bright Shiny Morning", "Anoushka Shankar"), ("Feeling Good", "Nina Simone"),
+        "tracks": [("Mohabbat", "Arooj Aftab"), ("Traces of You", "Anoushka Shankar"), ("Feeling Good", "Nina Simone"),
                    ("Truth", "Kamasi Washington"), ("Don't Know Why", "Norah Jones")],
     },
     {
@@ -170,11 +170,21 @@ def on_room_created(room: Room) -> None:
     for bot, delay in zip(bots, (4, 11, 23, 41)):
         db.session.add(RoomMember(room_id=room.id, user_id=bot.id, joined_at=now + timedelta(seconds=delay)))
     if bots:
-        b = bots[0]
-        t = demo_track(b)
-        db.session.add(
-            SongRequest(room_id=room.id, user_id=b.id, text=f"{t['title']} by {t['artist']}", created_at=now + timedelta(seconds=55))
-        )
+        # Each guest asks for two of their songs, spread over the first few minutes
+        by_id = {b["id"]: b for b in BOTS}
+        delays = iter((20, 38, 55, 75, 100, 130, 165, 200))
+        for round_ in range(2):
+            for bot in bots:
+                tracks = by_id[bot.id]["tracks"]
+                title, artist = tracks[(hash(room.id) + round_ * 3) % len(tracks)]
+                db.session.add(
+                    SongRequest(
+                        room_id=room.id,
+                        user_id=bot.id,
+                        text=f"{title} by {artist}",
+                        created_at=now + timedelta(seconds=next(delays)),
+                    )
+                )
         # One of them wants to connect with the host after a little while
         if not Connect.query.filter_by(from_id=bots[-1].id, to_id=room.host_id).first():
             db.session.add(Connect(from_id=bots[-1].id, to_id=room.host_id, created_at=now + timedelta(seconds=50)))

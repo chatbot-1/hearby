@@ -302,6 +302,42 @@
   height: 100%;
 }
 
+/* A photo in the two inks, the same treatment as album art (.duo) */
+.avatar-photo {
+  position: relative;
+  isolation: isolate;
+  background: var(--c-dark);
+}
+
+.avatar-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(1) contrast(1.25) brightness(1.08);
+}
+
+/* z-index: the img's filter paints it like a positioned layer, which would cover ::before and drop the green */
+.avatar-photo::before,
+.avatar-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Fixed inks, not --ink/--ground: those swap on green surfaces and would wash the photo out */
+.avatar-photo::before {
+  background: var(--c-light);
+  mix-blend-mode: darken;
+}
+
+.avatar-photo::after {
+  background: var(--c-dark);
+  mix-blend-mode: lighten;
+}
+
 .avatar-ring {
   box-shadow:
     0 0 0 3px var(--ground),
@@ -736,28 +772,24 @@ button.quick-card:hover {
   font-weight: 700;
 }
 
-.share-pill {
+.share-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.share-switch .seg button {
   display: inline-flex;
   align-items: center;
   gap: var(--s2);
-  width: fit-content;
-  min-height: 36px;
-  padding: 0 var(--s4);
-  border: var(--line-strong);
-  border-radius: var(--r-pill);
-  font-size: var(--t-s);
-  font-weight: 600;
-  text-decoration: none;
-  transition: border-color var(--d-fast) var(--ease-out);
+  min-height: 32px;
+  padding: 0 var(--s3);
 }
 
-.share-pill svg {
+.share-switch .seg svg {
   width: 16px;
   height: 16px;
-}
-
-.share-pill:hover {
-  border-color: var(--ink);
 }
 
 .nudge {
@@ -1022,6 +1054,10 @@ button.quick-card:hover {
 
 .mode-tile svg {
   margin-bottom: var(--s3);
+}
+
+.mode-tile-wide {
+  grid-column: 1 / -1;
 }
 
 .mode-tile:hover:not(:disabled) {

@@ -2,9 +2,10 @@
 
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from .crypto import EncryptedText
 from .extensions import db
 from .util import new_id, utcnow
 
@@ -22,6 +23,8 @@ class User(db.Model):
     consented_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Spotify photo for roommates and connections. Strangers, such as people on the radar, see the pattern.
+    show_photo: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("1"))
 
     # What others see
     share_mode: Mapped[str] = mapped_column(String(8), default="vibe")  # live | vibe
@@ -47,6 +50,20 @@ class User(db.Model):
     np_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     np_changed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     np_unchanged: Mapped[int] = mapped_column(Integer, default=0)
+    # When the playing song should end, so the next check lands right as the next song starts
+    np_ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Song length, and how far in it was at np_progress_at, for the progress bar
+    np_uri: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Your own player: shuffle, the device it's on, and what it's playing from (a playlist, liked songs…)
+    np_shuffle: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    np_device: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    np_context: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Last time you played, paused or skipped from Hearby: while recent, Hearby keeps your music going when it ends
+    np_controlled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    np_kept_going_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    np_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    np_progress_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    np_progress_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     # Track shared by hand (no Spotify or Last.fm)
     manual_title: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -69,11 +86,12 @@ class SpotifyAccount(db.Model):
     user_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), primary_key=True)
     spotify_id: Mapped[str] = mapped_column(String(64), unique=True)
     display_name: Mapped[str] = mapped_column(String(120), default="")
-    access_token: Mapped[str] = mapped_column(Text)
-    refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    access_token: Mapped[str] = mapped_column(EncryptedText)
+    refresh_token: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     scope: Mapped[str] = mapped_column(Text, default="")
     needs_reauth: Mapped[bool] = mapped_column(Boolean, default=False)
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class LastfmAccount(db.Model):
@@ -81,7 +99,7 @@ class LastfmAccount(db.Model):
 
     user_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), primary_key=True)
     username: Mapped[str] = mapped_column(String(64), unique=True)
-    session_key: Mapped[str] = mapped_column(String(64))
+    session_key: Mapped[str] = mapped_column(EncryptedText)
 
 
 class OAuthState(db.Model):
@@ -125,8 +143,10 @@ class SongRequest(db.Model):
     room_id: Mapped[str] = mapped_column(String(32), ForeignKey("rooms.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"))
     text: Mapped[str] = mapped_column(String(120))
-    status: Mapped[str] = mapped_column(String(10), default="open")  # open | queued | dismissed
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open | queued | played | dismissed
+    spotify_uri: Mapped[str | None] = mapped_column(String(64), nullable=True)  # the match, once found
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # Up next plays in this order
 
 
 class Connect(db.Model):

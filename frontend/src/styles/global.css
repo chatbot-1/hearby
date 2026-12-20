@@ -706,32 +706,43 @@ button.chip:hover {
   isolation: isolate;
   aspect-ratio: 1;
   border-radius: var(--r-ctrl);
-  background: var(--ground);
+  background: var(--c-dark);
   flex: none;
 }
 
 .duo img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   filter: grayscale(1) contrast(1.25) brightness(1.08);
+  transition: opacity var(--d-fast) var(--ease-out);
 }
 
+/* A new cover still downloading: invisible over the one before, then it fades in */
+.duo img.duo-loading {
+  opacity: 0;
+}
+
+/* z-index: the img's filter paints it like a positioned layer, which would cover ::before and drop the green */
 .duo::before,
 .duo::after {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 1;
   pointer-events: none;
 }
 
+/* Fixed inks, not --ink/--ground: those swap on green surfaces and would wash the art out */
 .duo::before {
-  background: var(--ink);
+  background: var(--c-light);
   mix-blend-mode: darken;
 }
 
 .duo::after {
-  background: var(--ground);
+  background: var(--c-dark);
   mix-blend-mode: lighten;
 }
 
@@ -812,8 +823,37 @@ dialog.dialog::backdrop {
   background: color-mix(in oklab, var(--ground) 80%, transparent);
 }
 
+dialog.sheet[open]::backdrop,
+dialog.dialog[open]::backdrop {
+  animation: backdrop-in var(--d-base) var(--ease-out);
+}
+
+/* Exit: Sheet.tsx sets data-closing, waits for the panel's animationend, then calls close().
+   Quicker than the entrance; `forwards` holds the end frame so nothing flashes before close(). */
+dialog.sheet[open][data-closing] {
+  animation: sheet-out var(--d-base) var(--ease-in-out) forwards;
+  pointer-events: none;
+}
+
+dialog.dialog[open][data-closing] {
+  animation: dialog-out var(--d-base) var(--ease-in-out) forwards;
+  pointer-events: none;
+}
+
+dialog.sheet[open][data-closing]::backdrop,
+dialog.dialog[open][data-closing]::backdrop {
+  animation: backdrop-out var(--d-base) var(--ease-in-out) forwards;
+}
+
 @keyframes sheet-in {
   from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-out {
+  to {
     transform: translateX(40px);
     opacity: 0;
   }
@@ -822,6 +862,25 @@ dialog.dialog::backdrop {
 @keyframes dialog-in {
   from {
     transform: translateY(8px) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    transform: translateY(4px) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes backdrop-out {
+  to {
     opacity: 0;
   }
 }
@@ -842,6 +901,25 @@ dialog.dialog::backdrop {
       transform: translateY(48px);
       opacity: 0;
     }
+  }
+
+  @keyframes sheet-out {
+    to {
+      transform: translateY(48px);
+      opacity: 0;
+    }
+  }
+}
+
+/* No slide: a short opacity-only fade. !important beats the global 0.01ms rule under Motion safety. */
+@media (prefers-reduced-motion: reduce) {
+  dialog.sheet[open][data-closing],
+  dialog.dialog[open][data-closing],
+  dialog.sheet[open][data-closing]::backdrop,
+  dialog.dialog[open][data-closing]::backdrop {
+    animation-name: backdrop-out;
+    animation-duration: 100ms !important;
+    animation-timing-function: linear;
   }
 }
 
@@ -926,90 +1004,4 @@ dialog.dialog::backdrop {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* ---------- Dev palette picker ---------- */
-
-.palette {
-  position: fixed;
-  left: var(--s4);
-  bottom: calc(var(--nav-h) + var(--s4) + env(safe-area-inset-bottom));
-  z-index: 95;
-}
-
-@media (min-width: 900px) {
-  .palette {
-    left: auto;
-    right: var(--s4);
-    bottom: auto;
-    top: 50%;
-    transform: translateY(-50%);
-  }
-
-  .palette-pop {
-    left: auto;
-    right: 56px;
-    bottom: auto;
-    top: 50%;
-    transform: translateY(-50%);
-  }
-}
-
-.palette-btn {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  background: var(--ground);
-}
-
-.swatch {
-  display: block;
-  flex: none;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 40%, transparent);
-}
-
-.palette-pop {
-  position: absolute;
-  bottom: 56px;
-  left: 0;
-  display: grid;
-  gap: 2px;
-  width: 240px;
-  padding: var(--s3);
-  border: var(--line-strong);
-  border-radius: var(--r-panel);
-  background: var(--ground);
-}
-
-
-.palette-pop > p {
-  padding: 0 var(--s2) var(--s2);
-}
-
-.palette-item {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-height: 44px;
-  padding: 0 var(--s2);
-  border: 0;
-  border-radius: var(--r-ctrl);
-  background: transparent;
-  font-size: var(--t-s);
-  font-weight: 600;
-  text-align: left;
-}
-
-.palette-item:hover {
-  background: var(--p12);
-}
-
-.palette-item[aria-checked='true'] {
-  background: var(--ink);
-  color: var(--ground);
 }

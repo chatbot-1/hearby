@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { hashString, initials, seeded } from '../lib/util'
 import type { Track } from '../lib/types'
 
@@ -38,12 +38,58 @@ export function Eq({ playing = true, label }: { playing?: boolean; label?: strin
 
 /* ---------- Duotone album art ---------- */
 
-export function Art({ track, className = '', label }: { track?: Track | null; className?: string; label?: string }) {
+/** Covers fetched ahead of time (the next songs in the queue), kept so the browser holds them ready. */
+const warmArt = new Map<string, HTMLImageElement>()
+
+export function preloadArt(urls: (string | null | undefined)[]) {
+  for (const url of urls) {
+    if (!url || warmArt.has(url)) continue
+    const img = new Image()
+    img.referrerPolicy = 'no-referrer'
+    img.decoding = 'async'
+    img.src = url
+    warmArt.set(url, img)
+    if (warmArt.size > 24) warmArt.delete(warmArt.keys().next().value as string)
+  }
+}
+
+export function Art({
+  track,
+  className = '',
+  label,
+  eager = false,
+}: {
+  track?: Pick<Track, 'art' | 'album' | 'title'> | null
+  className?: string
+  label?: string
+  /** On screen from the start (the deck): load right away instead of lazily. */
+  eager?: boolean
+}) {
   const text = label ?? track?.album ?? track?.title ?? '?'
-  if (track?.art) {
+  const src = track?.art || null
+  // The cover that has finished loading and fading in. When the song changes it stays underneath, so the
+  // new cover fades in over it rather than the old one sitting there next to the new title.
+  const [shown, setShown] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState<string | null>(null)
+  const settle = (url: string) => {
+    setLoaded(url)
+    window.setTimeout(() => setShown(url), 220)
+  }
+  if (src) {
     return (
       <div className={`duo ${className}`}>
-        <img src={track.art} alt="" loading="lazy" referrerPolicy="no-referrer" />
+        {shown && shown !== src && <img key={shown} src={shown} alt="" referrerPolicy="no-referrer" />}
+        <img
+          key={src}
+          src={src}
+          alt=""
+          className={loaded === src ? undefined : 'duo-loading'}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onLoad={() => settle(src)}
+          onError={() => settle(src)}
+        />
       </div>
     )
   }
@@ -63,9 +109,23 @@ const PATTERNS: Pattern[] = ['rings', 'stripes', 'dots', 'arcs', 'grooves', 'spl
 
 /**
  * Each person is a record label: a stable pattern in the two inks, with their
- * initials on a solid centre disc. No photos, so no third colour sneaks in.
+ * initials on a solid centre disc. Where a photo is allowed, it is drawn in the same two inks.
  */
-export function Avatar({ id, name, size = 44, ring = false }: { id: string; name: string; size?: number; ring?: boolean }) {
+export function Avatar({
+  id,
+  name,
+  size = 44,
+  ring = false,
+  photo,
+}: {
+  id: string
+  name: string
+  size?: number
+  ring?: boolean
+  /** A real photo, shown in the two inks like album art. Falls back to the pattern if it fails to load. */
+  photo?: string | null
+}) {
+  const [broken, setBroken] = useState<string | null>(null)
   const shape = useMemo(() => {
     const rand = seeded(hashString(id))
     return {
@@ -81,6 +141,14 @@ export function Avatar({ id, name, size = 44, ring = false }: { id: string; name
   const fg = shape.inverted ? 'var(--ground)' : 'var(--ink)'
   const label = size >= 40 ? 27 : 30
   const fs = initials(name).length > 1 ? label * 0.86 : label * 1.1
+
+  if (photo && broken !== photo) {
+    return (
+      <span className={`avatar avatar-photo${ring ? ' avatar-ring' : ''}`} style={{ width: size, height: size }} aria-hidden="true">
+        <img src={photo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(photo)} />
+      </span>
+    )
+  }
 
   return (
     <span className={`avatar${ring ? ' avatar-ring' : ''}`} style={{ width: size, height: size }} aria-hidden="true">

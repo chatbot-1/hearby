@@ -83,6 +83,7 @@ export function Rooms() {
           <button type="submit" className="btn btn-primary btn-big" disabled={busy || name.trim().length < 2}>
             Start room
           </button>
+          <p className="small muted">Guests see the song you’re playing.</p>
         </form>
 
         <form

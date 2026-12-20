@@ -6,7 +6,8 @@ from sqlalchemy import or_
 
 from .extensions import db
 from .matching import match
-from .models import Block, Connect, Encounter, LastfmAccount, SpotifyAccount, User
+from .models import Block, Connect, Encounter, LastfmAccount, Room, RoomMember, SpotifyAccount, User
+from .music import spotify
 from .music.nowplaying import is_hidden, track_json
 from .util import iso, utcnow
 
@@ -39,9 +40,82 @@ def vibe(user: User) -> dict:
     return {"artists": artists, "genres": list(user.taste_genres or [])[:4]}
 
 
-def person_json(viewer: User, other: User, connection: str | None = None, zone: str | None = None) -> dict:
+def hosts_of_rooms_with(viewer_id: str, user_ids: list[str]) -> set[str]:
+    """Which of these people host a live room the viewer is currently in."""
+    ids = [u for u in user_ids if u != viewer_id]
+    if not ids:
+        return set()
+    now = utcnow()
+    rows = (
+        db.session.query(Room.host_id)
+        .join(RoomMember, RoomMember.room_id == Room.id)
+        .filter(
+            Room.host_id.in_(ids),
+            Room.ended_at.is_(None),
+            Room.expires_at > now,
+            RoomMember.user_id == viewer_id,
+            RoomMember.left_at.is_(None),
+            RoomMember.joined_at <= now,
+        )
+        .distinct()
+    )
+    return {r[0] for r in rows}
+
+
+def roommates(viewer_id: str) -> set[str]:
+    """Everyone in a live room with the viewer right now."""
+    now = utcnow()
+    my_rooms = (
+        db.session.query(RoomMember.room_id)
+        .join(Room, Room.id == RoomMember.room_id)
+        .filter(
+            RoomMember.user_id == viewer_id,
+            RoomMember.left_at.is_(None),
+            RoomMember.joined_at <= now,
+            Room.ended_at.is_(None),
+            Room.expires_at > now,
+        )
+    )
+    rows = (
+        db.session.query(RoomMember.user_id)
+        .filter(RoomMember.room_id.in_(my_rooms), RoomMember.left_at.is_(None), RoomMember.joined_at <= now)
+        .distinct()
+    )
+    return {r[0] for r in rows}
+
+
+def photos_for(viewer_id: str, others: list[User], conns: dict[str, str]) -> dict[str, str]:
+    """Spotify photos the viewer may see: their own, mutual connections' and people in a live room with them.
+
+    Everyone else, such as strangers on the radar, sees the generated pattern, so a face can't be used to find
+    someone nearby.
+    """
+    ids = {o.id for o in others if o.show_photo}
+    allowed = {i for i in ids if i == viewer_id or conns.get(i) == "mutual"}
+    if ids - allowed:
+        allowed |= roommates(viewer_id) & ids
+    if not allowed:
+        return {}
+    rows = db.session.query(SpotifyAccount.user_id, SpotifyAccount.image_url).filter(
+        SpotifyAccount.user_id.in_(allowed), SpotifyAccount.image_url.isnot(None)
+    )
+    return {uid: url for uid, url in rows if url}
+
+
+def person_json(
+    viewer: User,
+    other: User,
+    connection: str | None = None,
+    zone: str | None = None,
+    hosting: bool | None = None,
+    photos: dict[str, str] | None = None,
+) -> dict:
     if connection is None:
         connection = connection_map(viewer.id).get(other.id, "none")
+    if photos is None:
+        photos = photos_for(viewer.id, [other], {other.id: connection})
+    if hosting is None:
+        hosting = other.id in hosts_of_rooms_with(viewer.id, [other.id])
     hidden = {a.lower() for a in (other.hidden_artists or [])}
     their_artists = [] if other.private_session else [a for a in (other.taste_artists or []) if a.lower() not in hidden]
     m = None
@@ -51,9 +125,10 @@ def person_json(viewer: User, other: User, connection: str | None = None, zone: 
         "id": other.id,
         "name": other.name,
         "tagline": other.tagline or "",
+        "photo": photos.get(other.id),
         "isDemo": bool(other.is_demo),
         "shareMode": other.share_mode,
-        "nowPlaying": track_json(other, for_self=viewer.id == other.id),
+        "nowPlaying": track_json(other, for_self=viewer.id == other.id, hosting=hosting),
         "vibe": vibe(other),
         "match": m,
         "connection": connection,
@@ -65,7 +140,11 @@ def person_json(viewer: User, other: User, connection: str | None = None, zone: 
 
 def people_json(viewer: User, others: list[User], zones: dict[str, str] | None = None) -> list[dict]:
     conns = connection_map(viewer.id)
-    return [person_json(viewer, o, conns.get(o.id, "none"), (zones or {}).get(o.id)) for o in others]
+    hosts = hosts_of_rooms_with(viewer.id, [o.id for o in others])
+    photos = photos_for(viewer.id, others, conns)
+    return [
+        person_json(viewer, o, conns.get(o.id, "none"), (zones or {}).get(o.id), o.id in hosts, photos) for o in others
+    ]
 
 
 def me_json(user: User) -> dict:
@@ -79,9 +158,17 @@ def me_json(user: User) -> dict:
         "ageVerified": bool(user.age_verified),
         "shareMode": user.share_mode,
         "privateSession": bool(user.private_session),
+        "photo": sp.image_url if sp else None,
+        "showPhoto": bool(user.show_photo),
         "visibleUntil": iso(visible_until),
         "sources": {
-            "spotify": {"connected": bool(sp), "name": sp.display_name if sp else None, "needsReauth": bool(sp and sp.needs_reauth)},
+            "spotify": {
+                "connected": bool(sp),
+                "name": sp.display_name if sp else None,
+                "needsReauth": bool(sp and sp.needs_reauth),
+                # Connected before playlists, liked songs and the browser player were added: reconnect once.
+                "needsUpgrade": bool(sp and not sp.needs_reauth and spotify.missing_scopes(sp)),
+            },
             "lastfm": {"connected": bool(lf), "name": lf.username if lf else None},
         },
         "taste": {

@@ -88,7 +88,7 @@ export function Chat() {
           onClick={() => openPerson(person, { context: 'chat', onChange: () => void reload() })}
           aria-label={`Open ${person.name}’s profile`}
         >
-          <Avatar id={person.id} name={person.name} size={40} />
+          <Avatar id={person.id} name={person.name} size={40} photo={person.photo} />
           <span className="stack" style={{ gap: 0, minWidth: 0 }}>
             <strong>{person.name}</strong>
             {np ? (
@@ -148,8 +148,8 @@ function ChatIntro({ person }: { person: Person }) {
   return (
     <div className="chat-intro">
       <div className="chat-intro-pair" aria-hidden="true">
-        {me && <Avatar id={me.id} name={me.name} size={72} />}
-        <Avatar id={person.id} name={person.name} size={72} />
+        {me && <Avatar id={me.id} name={me.name} size={72} photo={me.showPhoto ? me.photo : null} />}
+        <Avatar id={person.id} name={person.name} size={72} photo={person.photo} />
       </div>
       {m && m.score > 0 ? (
         <>

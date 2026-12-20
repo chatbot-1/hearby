@@ -1,4 +1,4 @@
-import { AudioLines, EyeOff, Music2, Radio, RefreshCw, X } from 'lucide-react'
+import { AudioLines, CircleUserRound, EyeOff, Music2, Radio, RefreshCw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Avatar, Eq } from '../components/bits'
@@ -91,6 +91,20 @@ export function You() {
               <span className="mode-tile-label">Private session</span>
               <span className="mode-tile-state">{me.privateSession ? 'On, music hidden' : 'Off'}</span>
             </button>
+            {me.photo && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={me.showPhoto}
+                className="mode-tile mode-tile-wide"
+                disabled={busy}
+                onClick={() => run(() => api.updateMe({ showPhoto: !me.showPhoto }))}
+              >
+                <CircleUserRound size={24} aria-hidden="true" />
+                <span className="mode-tile-label">Spotify photo</span>
+                <span className="mode-tile-state">{me.showPhoto ? 'Rooms and connections. Never the radar.' : 'Off, pattern for everyone'}</span>
+              </button>
+            )}
           </div>
         </aside>
 
@@ -304,8 +318,8 @@ export function You() {
                 type="button"
                 className="btn"
                 onClick={async () => {
+                  navigate('/', { replace: true })
                   await signOut()
-                  navigate('/')
                 }}
               >
                 Sign out
@@ -330,8 +344,8 @@ export function You() {
           try {
             await api.deleteMe()
             setConfirm(null)
+            navigate('/', { replace: true })
             await signOut()
-            navigate('/')
           } catch (e) {
             toast(errorText(e), 'error')
           } finally {
@@ -368,7 +382,7 @@ function MyCard({ me }: { me: Me }) {
   const artists = me.taste.artists.filter((a) => !hidden.has(a.toLowerCase())).slice(0, 6)
   return (
     <div className="mycard inverted">
-      <Avatar id={me.id} name={me.name} size={96} />
+      <Avatar id={me.id} name={me.name} size={96} photo={me.showPhoto ? me.photo : null} />
       <div className="stack" style={{ gap: 4 }}>
         <h1 className="mycard-name">{me.name}</h1>
         {me.tagline && <p className="mycard-tag">{me.tagline}</p>}

@@ -11,7 +11,7 @@ from ..errors import ApiError, bad_request, forbidden, not_found
 from ..extensions import db
 from ..models import Room, RoomMember, SongRequest, SpotifyAccount, User
 from ..music import spotify
-from ..music.nowplaying import refresh_many
+from ..music.nowplaying import controlled, refresh_many, settle, show_started
 from ..security import auth_required, limiter
 from ..textfilter import has_abuse, mask
 from ..util import clean_text, iso, utcnow
@@ -90,7 +90,7 @@ def _summary(room: Room, me: User, hidden: set[str]) -> dict:
     }
 
 
-def _requests_json(room: Room, hidden: set[str]) -> list[dict]:
+def _requests_json(room: Room, hidden: set[str], now_uri: str | None = None) -> list[dict]:
     rows = (
         SongRequest.query.filter(
             SongRequest.room_id == room.id,
@@ -111,8 +111,12 @@ def _requests_json(room: Room, hidden: set[str]) -> list[dict]:
                 "id": r.id,
                 "text": r.text,
                 "status": r.status,
+                # the host's song right now: shown as "Playing now", not as already played
+                "playing": bool(now_uri and r.spotify_uri == now_uri and r.status in ("played", "queued")),
                 "by": {"id": r.user_id, "name": users[r.user_id].name},
                 "createdAt": iso(r.created_at),
+                # to the millisecond, so songs queued in the same second keep their order
+                "queuedAt": r.queued_at.isoformat(timespec="milliseconds") + "Z" if r.queued_at else None,
             }
         )
     return out
@@ -126,8 +130,12 @@ def _room_json(room: Room, me: User) -> dict:
     host = db.session.get(User, room.host_id)
     active = _active(room)
     if active:
-        refresh_many(members)
+        refresh_many(members, hosts={room.host_id})
         record_encounters(me.id, [m.id for m in members], room.name)
+        if host and host.np_uri:
+            SongRequest.query.filter_by(room_id=room.id, status="queued", spotify_uri=host.np_uri).update(
+                {"status": "played"}
+            )
     data = _summary(room, me, hidden)
     data.update(
         {
@@ -135,7 +143,7 @@ def _room_json(room: Room, me: User) -> dict:
             "active": active,
             "host": person_json(me, host),
             "members": people_json(me, members),
-            "requests": _requests_json(room, hidden),
+            "requests": _requests_json(room, hidden, host.np_uri if host and host.np_playing and active else None),
             "hostCanQueue": room.host_id == me.id and _host_can_queue(room),
         }
     )
@@ -324,25 +332,86 @@ def _request_in(room: Room, req_id: str) -> SongRequest:
     return req
 
 
+def _host_spotify() -> SpotifyAccount:
+    acc = db.session.get(SpotifyAccount, g.user.id)
+    if not acc or not spotify.configured():
+        raise ApiError(409, "no_spotify", "Connect Spotify in You to play requests.")
+    limiter.hit(f"room:player:{g.user.id}", 30, 600, "Slow down a little. Spotify limits how fast songs can change.")
+    controlled(g.user)
+    return acc
+
+
+def _spotify_reauth() -> ApiError:
+    return ApiError(409, "spotify_reauth", "Spotify needs you to connect again. Reconnect it in You.")
+
+
+def _device() -> str | None:
+    """The device to play on, when the app picked one (this browser, say)."""
+    body = request.get_json(silent=True)
+    return spotify.clean_device_id(body.get("deviceId")) if isinstance(body, dict) else None
+
+
+def _matched(acc: SpotifyAccount, req: SongRequest) -> dict:
+    """The Spotify track for a request: found once, then remembered."""
+    track = spotify.find_track(acc, req.text)
+    req.spotify_uri = track["uri"]
+    return track
+
+
 @bp.post("/rooms/<code>/requests/<req_id>/queue")
 @auth_required()
 def queue_request(code: str, req_id: str):
     room = _hosted_room(code)
     _live_room(room)
     req = _request_in(room, req_id)
-    acc = db.session.get(SpotifyAccount, g.user.id)
-    if not acc or not spotify.configured():
-        raise ApiError(409, "no_spotify", "Connect Spotify in You to queue requests.")
-    limiter.hit(f"room:queue:{g.user.id}", 30, 600, "Slow down a little. Spotify limits how fast songs can be queued.")
+    acc = _host_spotify()
+    started = not g.user.np_playing
     try:
-        queued = spotify.queue_search(acc, req.text)
+        track = _matched(acc, req)
+        if started:  # nothing on: start it rather than leave it waiting in a silent queue
+            spotify.play_track(acc, track["uri"], _device())
+        else:
+            spotify.queue_track(acc, track["uri"], _device())
     except spotify.SpotifyError:
-        raise ApiError(409, "spotify_reauth", "Spotify needs you to connect again. Reconnect it in You.")
-    req.status = "queued"
+        raise _spotify_reauth()
+    req.status = "played" if started else "queued"
+    req.queued_at = None if started else utcnow()
+    if started:
+        show_started(g.user, track)
     db.session.flush()
     data = _room_json(room, g.user)
     db.session.commit()
-    return jsonify(room=data, queued=queued)
+    if started:
+        return jsonify(room=data, playing=spotify.label(track))
+    return jsonify(room=data, queued=spotify.label(track))
+
+
+@bp.post("/rooms/<code>/requests/<req_id>/play")
+@auth_required()
+def play_request(code: str, req_id: str):
+    """Play a request right now on the host's Spotify. It jumps the queue: songs already queued come next, then the
+    host's playlist carries on. With nothing playing, it starts with more of the host's music after it."""
+    room = _hosted_room(code)
+    _live_room(room)
+    req = _request_in(room, req_id)
+    acc = _host_spotify()
+    try:
+        track = _matched(acc, req)
+        now = spotify.play_now(acc, track["uri"], _device())
+    except spotify.SpotifyError:
+        raise _spotify_reauth()
+    if now:
+        req.status = "played"
+        settle(g.user)
+    else:  # too many songs queued to hop over: it waits its turn
+        req.status = "queued"
+        req.queued_at = utcnow()
+    db.session.flush()
+    data = _room_json(room, g.user)
+    db.session.commit()
+    if not now:
+        return jsonify(room=data, queued=spotify.label(track))
+    return jsonify(room=data, playing=spotify.label(track))
 
 
 @bp.post("/rooms/<code>/requests/<req_id>/dismiss")

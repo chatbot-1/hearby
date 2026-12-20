@@ -1,10 +1,12 @@
-import { Check, Copy, ListPlus, LogOut, Power, X } from 'lucide-react'
+import { Check, Copy, LogOut, Power } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Art, Avatar, cssVar, Empty, Eq } from '../components/bits'
 import { PersonTile } from '../components/PersonTile'
 import { usePersonSheet } from '../components/PersonSheet'
+import { PlayerBar, SongProgress } from '../components/Player'
+import { RoomRequests } from '../components/RoomRequests'
 import { Confirm } from '../components/Sheet'
 import { errorText, useToast } from '../components/Toasts'
 import { api, ApiError } from '../lib/api'
@@ -139,7 +141,6 @@ function RoomView({ room, reload }: { room: RoomT; reload: () => Promise<void> }
   const now = useNow(1000)
   const [confirm, setConfirm] = useState<'end' | 'leave' | null>(null)
   const [busy, setBusy] = useState(false)
-  const [request, setRequest] = useState('')
   const [copied, setCopied] = useState(false)
 
   const joinUrl = `${window.location.origin}/r/${room.code}`
@@ -211,12 +212,12 @@ function RoomView({ room, reload }: { room: RoomT; reload: () => Promise<void> }
         <section className="host-deck" aria-label={`${host.name} is playing`}>
           <div className="vinyl-wrap">
             <div className={`vinyl${np?.playing ? ' spinning' : ''}`} aria-hidden="true">
-              <Art track={np} className="vinyl-label" label={host.name} />
+              <Art track={np} className="vinyl-label" label={host.name} eager />
             </div>
           </div>
           <div className="host-deck-info">
             <button type="button" className="host-chip" onClick={() => !room.isHost && openPerson(host, { context: `room:${room.code}`, onChange: reload })}>
-              <Avatar id={host.id} name={host.name} size={28} />
+              <Avatar id={host.id} name={host.name} size={28} photo={host.photo} />
               <span>{room.isHost ? 'You’re playing' : `${host.name} is playing`}</span>
             </button>
             {np ? (
@@ -225,15 +226,24 @@ function RoomView({ room, reload }: { room: RoomT; reload: () => Promise<void> }
                 <p className="deck-artist">
                   <Eq playing={np.playing} /> {np.artist}
                 </p>
-                {!np.playing && <p className="small muted">Paused, last update {timeAgo(np.updatedAt)}</p>}
+                {!np.playing && <p className="small muted">{room.isHost ? 'Paused' : `Paused, last update ${timeAgo(np.updatedAt)}`}</p>}
               </>
             ) : (
               <>
                 <h2 className="deck-title deck-title-quiet">Between songs.</h2>
                 <p className="muted">
-                  {room.isHost ? 'Play something and it shows here.' : `${host.name} isn’t sharing a track.`}
+                  {room.isHost
+                    ? room.hostCanQueue
+                      ? 'Press play, or pick a song from Your music.'
+                      : 'Play something and it shows here.'
+                    : `${host.name} isn’t sharing a track.`}
                 </p>
               </>
+            )}
+            {room.isHost && room.hostCanQueue ? (
+              <PlayerBar track={np} onChanged={reload} />
+            ) : (
+              np?.durationMs ? <SongProgress track={np} /> : null
             )}
           </div>
         </section>
@@ -293,83 +303,7 @@ function RoomView({ room, reload }: { room: RoomT; reload: () => Promise<void> }
           )}
         </section>
 
-        <section className="requests" aria-labelledby="req-title">
-          <h2 id="req-title" className="section-title">
-            Song requests
-          </h2>
-          <form
-            className="row"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              const text = request.trim()
-              if (!text) return
-              await act(() => api.requestSong(room.code, text), 'Request sent to the host')
-              setRequest('')
-            }}
-          >
-            <label htmlFor="req-input" className="visually-hidden">
-              Song and artist
-            </label>
-            <input
-              id="req-input"
-              className="input"
-              value={request}
-              maxLength={120}
-              placeholder="Song and artist"
-              onChange={(e) => setRequest(e.target.value)}
-            />
-            <button type="submit" className="btn" disabled={busy || !request.trim()}>
-              Request
-            </button>
-          </form>
-          {room.requests.length === 0 ? (
-            <p className="small muted">No requests yet. {room.isHost ? 'Guests can ask for songs here.' : 'Ask the host for a song.'}</p>
-          ) : (
-            <ul className="req-list">
-              {room.requests.map((r) => (
-                <li key={r.id} className={`req req-${r.status}`}>
-                  <div className="stack" style={{ gap: 2, minWidth: 0 }}>
-                    <span className="req-text">{r.text}</span>
-                    <span className="tiny muted">
-                      {r.by.id === me?.id ? 'You' : r.by.name}, {timeAgo(r.createdAt)}
-                      {r.status === 'queued' && ', queued'}
-                    </span>
-                  </div>
-                  {room.isHost && r.status === 'open' && (
-                    <div className="row" style={{ gap: 4 }}>
-                      {room.hostCanQueue && (
-                        <button
-                          type="button"
-                          className="btn btn-icon"
-                          aria-label={`Add ${r.text} to your Spotify queue`}
-                          title="Add to Spotify queue"
-                          disabled={busy}
-                          onClick={() => act(() => api.queueRequest(room.code, r.id), 'Added to your queue')}
-                        >
-                          <ListPlus size={18} />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-icon"
-                        aria-label={`Dismiss ${r.text}`}
-                        title="Dismiss"
-                        disabled={busy}
-                        onClick={() => act(() => api.dismissRequest(room.code, r.id))}
-                      >
-                        <X size={18} />
-                      </button>
-                    </div>
-                  )}
-                  {r.status === 'queued' && <Check size={18} aria-label="Queued" />}
-                </li>
-              ))}
-            </ul>
-          )}
-          {room.isHost && !room.hostCanQueue && (
-            <p className="tiny faint">Connect Spotify Premium in You to queue requests.</p>
-          )}
-        </section>
+        <RoomRequests room={room} reload={reload} />
       </div>
 
       <Confirm

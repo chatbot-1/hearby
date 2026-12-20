@@ -25,7 +25,7 @@ export function PersonTile({
   return (
     <article className={`ptile${featured ? ' inverted ptile-featured' : ''}`}>
       <div className="ptile-top">
-        <Avatar id={person.id} name={person.name} size={featured ? 84 : 64} />
+        <Avatar id={person.id} name={person.name} size={featured ? 84 : 64} photo={person.photo} />
         {score > 0 && (
           <span className="ptile-match" aria-label={`${Math.round(score * 100)}% taste match`}>
             {Math.round(score * 100)}

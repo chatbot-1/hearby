@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, tokenStore, UNAUTHORIZED_EVENT } from './api'
 import type { AppConfig, Me } from './types'
+import { stopWebPlayer } from './webplayer'
 
 type Status = 'loading' | 'anon' | 'ready'
 
@@ -45,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api.config().then(setConfig).catch(() => undefined)
     void refresh()
     const onUnauthorized = () => {
+      // The session ended: this tab's player goes quiet with it.
+      stopWebPlayer()
       setMeState(null)
       setStatus('anon')
     }
@@ -61,6 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const signOut = useCallback(async () => {
+    // Silence this tab straight away; the server pauses Spotify everywhere else.
+    stopWebPlayer()
     await api.logout().catch(() => undefined)
     tokenStore.clear()
     setMeState(null)
