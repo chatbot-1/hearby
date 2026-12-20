@@ -123,6 +123,8 @@ class Room(db.Model):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The host's geohash cell while the room is listed for people nearby. None: join by code only.
+    cell: Mapped[str | None] = mapped_column(String(12), nullable=True, index=True)
 
 
 class RoomMember(db.Model):
