@@ -1,0 +1,333 @@
+.room {
+  gap: var(--s6);
+}
+
+.room-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s4);
+  flex-wrap: wrap;
+}
+
+.room-heading {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.room-name {
+  font-size: clamp(2rem, 4.4vw, 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.88;
+  overflow-wrap: anywhere;
+}
+
+.room-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  font-size: var(--t-s);
+}
+
+.room-meta > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--s3);
+  border: var(--line);
+  border-radius: var(--r-pill);
+  color: var(--p85);
+}
+
+.room-meta > span:first-child {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* Stage: record on the left, ticket on the right */
+.room-stage {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s4);
+  align-items: stretch;
+}
+
+.host-deck {
+  display: grid;
+  grid-template-columns: minmax(180px, 300px) 1fr;
+  align-items: center;
+  gap: clamp(var(--s5), 4vw, var(--s7));
+  padding: clamp(var(--s4), 3vw, var(--s6));
+  border: var(--line-strong);
+  border-radius: var(--r-stage);
+  min-width: 0;
+}
+
+.vinyl-wrap {
+  width: 100%;
+}
+
+.vinyl {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--ground) 0 3%, transparent 3.2%),
+    repeating-radial-gradient(circle, var(--p20) 0 1px, transparent 1px 5px),
+    var(--ground);
+  border: 2px solid var(--p35);
+  display: grid;
+  place-items: center;
+}
+
+.vinyl::after {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: conic-gradient(from 20deg, transparent 0 12%, color-mix(in oklab, var(--ink) 22%, transparent) 16%, transparent 22% 62%, color-mix(in oklab, var(--ink) 14%, transparent) 66%, transparent 72%);
+  pointer-events: none;
+}
+
+.vinyl.spinning {
+  animation: spin 6s linear infinite;
+}
+
+.vinyl-label {
+  width: 42%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--ground);
+}
+
+.host-deck-info {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.host-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  width: fit-content;
+  min-height: 36px;
+  padding: 0 var(--s3) 0 4px;
+  border: var(--line);
+  border-radius: var(--r-pill);
+  background: transparent;
+  font-size: var(--t-s);
+  font-weight: 600;
+  color: var(--p85);
+}
+
+.host-chip:hover {
+  border-color: var(--ink);
+}
+
+.deck-title {
+  font-size: clamp(1.6rem, 3vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 0.95;
+  overflow-wrap: anywhere;
+}
+
+.deck-title-quiet {
+  color: var(--p70);
+}
+
+.deck-artist {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--t-l);
+  color: var(--p85);
+}
+
+/* Ticket: an ink-coloured stub with the QR printed on it */
+.ticket {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--s4);
+  width: 260px;
+  padding: var(--s5);
+  border-radius: var(--r-panel);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.ticket::before,
+.ticket::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ground);
+  transform: translateX(-50%);
+}
+
+.ticket::before {
+  top: -14px;
+}
+
+.ticket::after {
+  bottom: -14px;
+}
+
+.ticket-qr {
+  padding: var(--s3);
+  border-radius: var(--r-ctrl);
+  border: 2px solid var(--ground);
+}
+
+.ticket-qr svg {
+  width: 176px;
+  height: 176px;
+}
+
+.ticket-code {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.ticket-code .muted {
+  color: color-mix(in oklab, var(--ground) 75%, var(--ink));
+}
+
+.ticket-code-value {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--t-2xl);
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+.ticket .btn {
+  --btn-fg: var(--ground);
+  --btn-border: var(--ground);
+}
+
+.ticket .btn:hover {
+  --btn-bg: var(--ground);
+  --btn-fg: var(--ink);
+}
+
+.room-body {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: var(--s7);
+  align-items: start;
+}
+
+.requests {
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s5);
+  border: var(--line);
+  border-radius: var(--r-panel);
+}
+
+.req-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s1);
+}
+
+.req {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: var(--line);
+}
+
+.req:last-child {
+  border-bottom: 0;
+}
+
+.req-text {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.req-queued .req-text {
+  color: var(--p70);
+}
+
+.join-gate {
+  min-height: 70dvh;
+  place-items: center;
+}
+
+.join-gate-card {
+  display: grid;
+  justify-items: start;
+  gap: var(--s4);
+  max-width: 560px;
+}
+
+.join-gate-title {
+  font-size: clamp(2rem, 4.5vw, 3.25rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+}
+
+@media (max-width: 1080px) {
+  .room-stage {
+    grid-template-columns: 1fr;
+  }
+
+  .ticket {
+    width: 100%;
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    column-gap: var(--s5);
+  }
+
+  .ticket-qr {
+    grid-row: span 2;
+  }
+
+  .ticket::before,
+  .ticket::after {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .room-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .host-deck {
+    grid-template-columns: 1fr;
+  }
+
+  .vinyl-wrap {
+    width: min(240px, 75%);
+    margin: 0 auto;
+  }
+
+  .ticket {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .ticket-qr {
+    grid-row: auto;
+  }
+}

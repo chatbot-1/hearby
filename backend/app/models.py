@@ -1,0 +1,190 @@
+"""Database tables. Portable between SQLite (now) and MySQL (later)."""
+
+from datetime import date, datetime
+
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .extensions import db
+from .util import new_id, utcnow
+
+USER_FK = "users.id"
+
+
+class User(db.Model):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(40))
+    tagline: Mapped[str] = mapped_column(String(80), default="")
+    birth_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    age_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    consented_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    # What others see
+    share_mode: Mapped[str] = mapped_column(String(8), default="vibe")  # live | vibe
+    private_session: Mapped[bool] = mapped_column(Boolean, default=False)
+    visible_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    # Taste profile used for overlap matching
+    taste_artists: Mapped[list] = mapped_column(JSON, default=list)
+    taste_genres: Mapped[list] = mapped_column(JSON, default=list)
+    taste_source: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    taste_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    hidden_artists: Mapped[list] = mapped_column(JSON, default=list)
+    hidden_tracks: Mapped[list] = mapped_column(JSON, default=list)
+
+    # Cached now-playing, refreshed only while someone is looking
+    np_title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    np_artist: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    np_album: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    np_art: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    np_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    np_playing: Mapped[bool] = mapped_column(Boolean, default=False)
+    np_source: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    np_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    np_changed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    np_unchanged: Mapped[int] = mapped_column(Integer, default=0)
+
+    # Track shared by hand (no Spotify or Last.fm)
+    manual_title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    manual_artist: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    manual_set_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class Session(db.Model):
+    __tablename__ = "sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SpotifyAccount(db.Model):
+    __tablename__ = "spotify_accounts"
+
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), primary_key=True)
+    spotify_id: Mapped[str] = mapped_column(String(64), unique=True)
+    display_name: Mapped[str] = mapped_column(String(120), default="")
+    access_token: Mapped[str] = mapped_column(Text)
+    refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    scope: Mapped[str] = mapped_column(Text, default="")
+    needs_reauth: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class LastfmAccount(db.Model):
+    __tablename__ = "lastfm_accounts"
+
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True)
+    session_key: Mapped[str] = mapped_column(String(64))
+
+
+class OAuthState(db.Model):
+    __tablename__ = "oauth_states"
+
+    state: Mapped[str] = mapped_column(String(64), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(10))
+    mode: Mapped[str] = mapped_column(String(8))  # login | link
+    verifier: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    user_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Room(db.Model):
+    __tablename__ = "rooms"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    code: Mapped[str] = mapped_column(String(6), unique=True)
+    name: Mapped[str] = mapped_column(String(60))
+    host_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class RoomMember(db.Model):
+    __tablename__ = "room_members"
+    __table_args__ = (UniqueConstraint("room_id", "user_id", name="uq_room_member"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    room_id: Mapped[str] = mapped_column(String(32), ForeignKey("rooms.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), index=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    left_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class SongRequest(db.Model):
+    __tablename__ = "song_requests"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    room_id: Mapped[str] = mapped_column(String(32), ForeignKey("rooms.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"))
+    text: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(10), default="open")  # open | queued | dismissed
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Connect(db.Model):
+    """One direction of a connect request. Two rows (A->B and B->A) make it mutual."""
+
+    __tablename__ = "connects"
+    __table_args__ = (UniqueConstraint("from_id", "to_id", name="uq_connect"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    from_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), index=True)
+    to_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Message(db.Model):
+    __tablename__ = "messages"
+    __table_args__ = (Index("ix_message_pair", "from_id", "to_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    from_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"))
+    to_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"))
+    text: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Block(db.Model):
+    __tablename__ = "blocks"
+    __table_args__ = (UniqueConstraint("blocker_id", "blocked_id", name="uq_block"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    blocker_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), index=True)
+    blocked_id: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Report(db.Model):
+    """Kept after either account is deleted, for moderation."""
+
+    __tablename__ = "reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reporter_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    reported_id: Mapped[str] = mapped_column(String(32), index=True)
+    reason: Mapped[str] = mapped_column(String(80))
+    details: Mapped[str] = mapped_column(Text, default="")
+    context: Mapped[str] = mapped_column(String(60), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Encounter(db.Model):
+    """Two people shared a room or the radar on a given day ("crossed paths")."""
+
+    __tablename__ = "encounters"
+    __table_args__ = (UniqueConstraint("user_a", "user_b", "day", "context", name="uq_encounter"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_a: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), index=True)
+    user_b: Mapped[str] = mapped_column(String(32), ForeignKey(USER_FK, ondelete="CASCADE"), index=True)
+    context: Mapped[str] = mapped_column(String(80))
+    day: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

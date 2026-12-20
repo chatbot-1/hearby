@@ -1,0 +1,357 @@
+"""Party rooms: start one, join by its code, see who's in, request songs."""
+
+import re
+import secrets
+from datetime import timedelta
+
+from flask import Blueprint, g, jsonify, request
+
+from .. import demo
+from ..errors import ApiError, bad_request, forbidden, not_found
+from ..extensions import db
+from ..models import Room, RoomMember, SongRequest, SpotifyAccount, User
+from ..music import spotify
+from ..music.nowplaying import refresh_many
+from ..security import auth_required, limiter
+from ..textfilter import has_abuse, mask
+from ..util import clean_text, iso, utcnow
+from ..views import blocked_ids, people_json, person_json, record_encounters
+
+bp = Blueprint("rooms", __name__)
+
+CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+CODE_RE = re.compile(r"^[A-Z2-9]{6}$")
+HOURS = (2, 4, 6, 12)
+MAX_HOSTED = 3
+MAX_MEMBERS = 300
+MAX_OPEN_REQUESTS = 3
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def _new_code() -> str:
+    for _ in range(20):
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+        if not Room.query.filter_by(code=code).first():
+            return code
+    raise ApiError(503, "busy", "Couldn't make a room code. Try again.")
+
+
+def _room(code: str) -> Room:
+    code = (code or "").strip().upper()
+    if not CODE_RE.match(code):
+        raise not_found("That code isn't a room. Codes are 6 letters and numbers.")
+    room = Room.query.filter_by(code=code).first()
+    if not room:
+        raise not_found("No room has that code. Check it with the host.")
+    return room
+
+
+def _active(room: Room) -> bool:
+    return room.ended_at is None and room.expires_at > utcnow()
+
+
+def _membership(room: Room, user_id: str) -> RoomMember | None:
+    return RoomMember.query.filter_by(room_id=room.id, user_id=user_id).first()
+
+
+def _is_member(room: Room, user_id: str) -> bool:
+    m = _membership(room, user_id)
+    return bool(m and m.left_at is None and m.joined_at <= utcnow())
+
+
+def _member_ids(room: Room, hidden: set[str]) -> list[str]:
+    rows = (
+        RoomMember.query.filter(
+            RoomMember.room_id == room.id, RoomMember.left_at.is_(None), RoomMember.joined_at <= utcnow()
+        )
+        .order_by(RoomMember.joined_at)
+        .all()
+    )
+    return [r.user_id for r in rows if r.user_id not in hidden]
+
+
+def _host_can_queue(room: Room) -> bool:
+    acc = db.session.get(SpotifyAccount, room.host_id)
+    return bool(acc and not acc.needs_reauth and spotify.configured())
+
+
+def _summary(room: Room, me: User, hidden: set[str]) -> dict:
+    host = db.session.get(User, room.host_id)
+    return {
+        "code": room.code,
+        "name": room.name,
+        "hostName": host.name if host else "Someone",
+        "isHost": room.host_id == me.id,
+        "memberCount": len(_member_ids(room, hidden)),
+        "expiresAt": iso(room.expires_at),
+        "endedAt": iso(room.ended_at),
+    }
+
+
+def _requests_json(room: Room, hidden: set[str]) -> list[dict]:
+    rows = (
+        SongRequest.query.filter(
+            SongRequest.room_id == room.id,
+            SongRequest.status != "dismissed",
+            SongRequest.created_at <= utcnow(),
+        )
+        .order_by(SongRequest.created_at.desc())
+        .limit(30)
+        .all()
+    )
+    users = {u.id: u for u in User.query.filter(User.id.in_({r.user_id for r in rows})).all()} if rows else {}
+    out = []
+    for r in rows:
+        if r.user_id in hidden or r.user_id not in users:
+            continue
+        out.append(
+            {
+                "id": r.id,
+                "text": r.text,
+                "status": r.status,
+                "by": {"id": r.user_id, "name": users[r.user_id].name},
+                "createdAt": iso(r.created_at),
+            }
+        )
+    return out
+
+
+def _room_json(room: Room, me: User) -> dict:
+    hidden = blocked_ids(me.id)
+    ids = _member_ids(room, hidden)
+    users = {u.id: u for u in User.query.filter(User.id.in_(ids)).all()} if ids else {}
+    members = [users[i] for i in ids if i in users]
+    host = db.session.get(User, room.host_id)
+    active = _active(room)
+    if active:
+        refresh_many(members)
+        record_encounters(me.id, [m.id for m in members], room.name)
+    data = _summary(room, me, hidden)
+    data.update(
+        {
+            "isMember": True,
+            "active": active,
+            "host": person_json(me, host),
+            "members": people_json(me, members),
+            "requests": _requests_json(room, hidden),
+            "hostCanQueue": room.host_id == me.id and _host_can_queue(room),
+        }
+    )
+    return data
+
+
+def _member_room(code: str) -> Room:
+    room = _room(code)
+    if room.host_id in blocked_ids(g.user.id):
+        raise not_found("No room has that code. Check it with the host.")
+    if not _is_member(room, g.user.id):
+        raise forbidden("Join this room to see who's in.", "not_member")
+    return room
+
+
+def _hosted_room(code: str) -> Room:
+    room = _room(code)
+    if room.host_id != g.user.id:
+        raise forbidden("Only the host can do that.", "not_host")
+    return room
+
+
+def _live_room(room: Room) -> None:
+    if not _active(room):
+        raise ApiError(409, "room_ended", "This room has ended.")
+
+
+# ---------------------------------------------------------------- routes
+
+
+@bp.get("/rooms")
+@auth_required()
+def list_rooms():
+    me = g.user
+    now = utcnow()
+    rows = (
+        db.session.query(Room)
+        .join(RoomMember, RoomMember.room_id == Room.id)
+        .filter(
+            RoomMember.user_id == me.id,
+            RoomMember.left_at.is_(None),
+            Room.ended_at.is_(None),
+            Room.expires_at > now,
+        )
+        .order_by(Room.created_at.desc())
+        .all()
+    )
+    hidden = blocked_ids(me.id)
+    return jsonify(rooms=[_summary(r, me, hidden) for r in rows if r.host_id not in hidden])
+
+
+@bp.post("/rooms")
+@auth_required()
+def create_room():
+    me = g.user
+    limiter.hit(f"room:new:{me.id}", 10, 3600, "You've started a lot of rooms. Try again in an hour.")
+    body = request.get_json(silent=True) or {}
+    name = clean_text(body.get("name"), 60)
+    if len(name) < 2:
+        raise bad_request("Give the room a name of at least 2 characters.", "name")
+    if has_abuse(name):
+        raise bad_request("Pick a different room name.", "name")
+    hours = body.get("hours")
+    if hours not in HOURS:
+        raise bad_request("Choose how long the room stays open: 2, 4, 6 or 12 hours.", "hours")
+
+    now = utcnow()
+    hosting = Room.query.filter(Room.host_id == me.id, Room.ended_at.is_(None), Room.expires_at > now).count()
+    if hosting >= MAX_HOSTED:
+        raise ApiError(409, "too_many_rooms", f"You can host {MAX_HOSTED} rooms at once. End one to start another.")
+
+    room = Room(code=_new_code(), name=name, host_id=me.id, expires_at=now + timedelta(hours=hours))
+    db.session.add(room)
+    db.session.flush()
+    db.session.add(RoomMember(room_id=room.id, user_id=me.id, joined_at=now))
+    demo.on_room_created(room)
+    db.session.commit()
+    return jsonify(room=_room_json(room, me)), 201
+
+
+@bp.get("/rooms/<code>/preview")
+@auth_required()
+def preview_room(code: str):
+    me = g.user
+    room = _room(code)
+    hidden = blocked_ids(me.id)
+    if room.host_id in hidden:
+        raise not_found("No room has that code. Check it with the host.")
+    host = db.session.get(User, room.host_id)
+    return jsonify(
+        room={
+            "code": room.code,
+            "name": room.name,
+            "hostName": host.name if host else "Someone",
+            "memberCount": len(_member_ids(room, hidden)),
+            "expiresAt": iso(room.expires_at),
+            "active": _active(room),
+            "isMember": _is_member(room, me.id),
+        }
+    )
+
+
+@bp.get("/rooms/<code>")
+@auth_required()
+def get_room(code: str):
+    room = _member_room(code)
+    data = _room_json(room, g.user)
+    db.session.commit()
+    return jsonify(room=data)
+
+
+@bp.post("/rooms/<code>/join")
+@auth_required()
+def join_room(code: str):
+    me = g.user
+    limiter.hit(f"room:join:{me.id}", 30, 3600, "You've joined a lot of rooms. Try again in a while.")
+    room = _room(code)
+    if room.host_id in blocked_ids(me.id):
+        raise not_found("No room has that code. Check it with the host.")
+    _live_room(room)
+
+    m = _membership(room, me.id)
+    if m and m.left_at is None and m.joined_at <= utcnow():
+        return jsonify(room=_room_json(room, me))
+    if len(_member_ids(room, set())) >= MAX_MEMBERS:
+        raise ApiError(409, "room_full", "This room is full.")
+    if m:
+        m.left_at = None
+        m.joined_at = utcnow()
+    else:
+        db.session.add(RoomMember(room_id=room.id, user_id=me.id, joined_at=utcnow()))
+    db.session.flush()
+    demo.on_room_joined(room, me)
+    data = _room_json(room, me)
+    db.session.commit()
+    return jsonify(room=data)
+
+
+@bp.post("/rooms/<code>/leave")
+@auth_required()
+def leave_room(code: str):
+    room = _room(code)
+    if room.host_id == g.user.id:
+        raise ApiError(409, "host_cannot_leave", "You're the host. End the room instead.")
+    m = _membership(room, g.user.id)
+    if m and m.left_at is None:
+        m.left_at = utcnow()
+        db.session.commit()
+    return jsonify(ok=True)
+
+
+@bp.post("/rooms/<code>/end")
+@auth_required()
+def end_room(code: str):
+    room = _hosted_room(code)
+    if room.ended_at is None:
+        room.ended_at = utcnow()
+        db.session.commit()
+    return jsonify(ok=True)
+
+
+@bp.post("/rooms/<code>/requests")
+@auth_required()
+def request_song(code: str):
+    me = g.user
+    room = _member_room(code)
+    _live_room(room)
+    limiter.hit(f"room:req:{me.id}", 12, 600, "That's a lot of requests. Give the host a few minutes.")
+    text = clean_text((request.get_json(silent=True) or {}).get("text"), 120)
+    if len(text) < 2:
+        raise bad_request("Type a song and artist.", "text")
+    open_count = SongRequest.query.filter_by(room_id=room.id, user_id=me.id, status="open").count()
+    if open_count >= MAX_OPEN_REQUESTS:
+        raise ApiError(409, "too_many_requests", f"You have {MAX_OPEN_REQUESTS} requests waiting. Wait for the host to get to them.")
+    db.session.add(SongRequest(room_id=room.id, user_id=me.id, text=mask(text)))
+    db.session.flush()
+    data = _room_json(room, me)
+    db.session.commit()
+    return jsonify(room=data), 201
+
+
+def _request_in(room: Room, req_id: str) -> SongRequest:
+    req = db.session.get(SongRequest, req_id)
+    if not req or req.room_id != room.id:
+        raise not_found("That request is gone.")
+    return req
+
+
+@bp.post("/rooms/<code>/requests/<req_id>/queue")
+@auth_required()
+def queue_request(code: str, req_id: str):
+    room = _hosted_room(code)
+    _live_room(room)
+    req = _request_in(room, req_id)
+    acc = db.session.get(SpotifyAccount, g.user.id)
+    if not acc or not spotify.configured():
+        raise ApiError(409, "no_spotify", "Connect Spotify in You to queue requests.")
+    limiter.hit(f"room:queue:{g.user.id}", 30, 600, "Slow down a little. Spotify limits how fast songs can be queued.")
+    try:
+        queued = spotify.queue_search(acc, req.text)
+    except spotify.SpotifyError:
+        raise ApiError(409, "spotify_reauth", "Spotify needs you to connect again. Reconnect it in You.")
+    req.status = "queued"
+    db.session.flush()
+    data = _room_json(room, g.user)
+    db.session.commit()
+    return jsonify(room=data, queued=queued)
+
+
+@bp.post("/rooms/<code>/requests/<req_id>/dismiss")
+@auth_required()
+def dismiss_request(code: str, req_id: str):
+    room = _hosted_room(code)
+    req = _request_in(room, req_id)
+    req.status = "dismissed"
+    db.session.flush()
+    data = _room_json(room, g.user)
+    db.session.commit()
+    return jsonify(room=data)

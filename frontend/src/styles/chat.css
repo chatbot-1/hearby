@@ -1,0 +1,134 @@
+.chat {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: calc(100dvh - 61px - var(--nav-h) - env(safe-area-inset-bottom));
+  width: min(820px, 100%);
+  margin: 0 auto;
+}
+
+@media (min-width: 900px) {
+  .chat {
+    height: 100dvh;
+  }
+}
+
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-bottom: var(--line);
+}
+
+.chat-who {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s1) var(--s3) var(--s1) var(--s1);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  text-align: left;
+}
+
+.chat-who:hover {
+  background: var(--p07);
+}
+
+.chat-who .eq {
+  height: 10px;
+}
+
+.chat-who .eq span {
+  width: 2px;
+}
+
+.chat-list {
+  overflow-y: auto;
+  padding: var(--s5) var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.chat-start {
+  text-align: center;
+}
+
+.chat-intro {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+  padding: var(--s6) 0 var(--s5);
+  margin-bottom: var(--s4);
+  text-align: center;
+}
+
+.chat-intro-pair {
+  display: flex;
+}
+
+.chat-intro-pair .avatar {
+  box-shadow: 0 0 0 4px var(--ground);
+}
+
+.chat-intro-pair .avatar + .avatar {
+  margin-left: -18px;
+}
+
+.chat-intro-score {
+  font-family: var(--font-display);
+  font-size: var(--t-2xl);
+  letter-spacing: -0.03em;
+}
+
+.msg {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  max-width: min(78%, 520px);
+  margin-top: var(--s3);
+}
+
+.msg-grouped {
+  margin-top: 0;
+}
+
+.msg-me {
+  align-self: flex-end;
+  justify-items: end;
+}
+
+.msg-bubble {
+  padding: var(--s2) var(--s4);
+  border: var(--line-strong);
+  border-radius: 20px 20px 20px 6px;
+  overflow-wrap: anywhere;
+}
+
+.msg-me .msg-bubble {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ground);
+  border-radius: 20px 20px 6px 20px;
+}
+
+.msg-time {
+  padding: 0 var(--s2);
+}
+
+.chat-compose {
+  display: flex;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4) var(--s4);
+  border-top: var(--line);
+}
+
+.chat-send {
+  width: 52px;
+  min-height: 52px;
+  flex: none;
+  --btn-bg: var(--ink);
+  --btn-fg: var(--ground);
+}

@@ -1,0 +1,7 @@
+Flask>=3.1
+Flask-SQLAlchemy>=3.1
+SQLAlchemy>=2.0
+requests>=2.32
+python-dotenv>=1.0
+# MySQL driver, used once DATABASE_URL points at MySQL
+PyMySQL>=1.1

@@ -1,0 +1,11 @@
+.DS_Store
+.playwright-mcp/
+# frontend
+frontend/node_modules
+frontend/dist
+# backend
+backend/.venv
+backend/.env
+backend/*.db
+__pycache__/
+*.pyc
