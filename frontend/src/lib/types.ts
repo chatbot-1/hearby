@@ -12,7 +12,50 @@ export interface Track {
   source: Source
   hidden?: boolean
   updatedAt: string | null
+  /** Song length, and how far in it is as of this response. Spotify only. */
+  durationMs?: number | null
+  progressMs?: number | null
+  /** Your own song only: Spotify shuffle, and the name of the device playing. */
+  shuffle?: boolean | null
+  device?: string | null
 }
+
+/** A song from your Spotify library or a search. */
+export interface SpotifyTrack {
+  uri: string
+  title: string
+  artist: string
+  album: string | null
+  art: string | null
+  /** The big cover the deck shows, fetched ahead when you pick the song. */
+  cover?: string | null
+  durationMs: number | null
+  /** Place in the playlist it came from. */
+  position?: number
+}
+
+export interface Playlist {
+  id: string
+  name: string
+  art: string | null
+  count: number | null
+  owner: string
+}
+
+export interface Device {
+  id: string
+  name: string
+  type: string
+  active: boolean
+  /** Hearby's own player in a browser tab. */
+  web: boolean
+}
+
+/** With shuffle, the server turns Spotify shuffle on and starts the list at position. */
+export type PlayFrom =
+  | { kind: 'playlist'; id: string; position: number; shuffle?: boolean }
+  | { kind: 'liked'; position: number; shuffle?: boolean }
+  | { kind: 'search' | 'top' }
 
 export interface Match {
   score: number
@@ -24,6 +67,8 @@ export interface Person {
   id: string
   name: string
   tagline: string
+  /** Spotify photo, sent only to connections and people in a live room with you. */
+  photo: string | null
   isDemo: boolean
   shareMode: ShareMode
   nowPlaying: Track | null
@@ -37,6 +82,8 @@ export interface SourceStatus {
   connected: boolean
   name: string | null
   needsReauth?: boolean
+  /** Spotify: connected before playlists, liked songs and the browser player were added. Reconnect once. */
+  needsUpgrade?: boolean
 }
 
 export interface Me {
@@ -46,6 +93,8 @@ export interface Me {
   ageVerified: boolean
   shareMode: ShareMode
   privateSession: boolean
+  photo: string | null
+  showPhoto: boolean
   visibleUntil: string | null
   sources: { spotify: SourceStatus; lastfm: SourceStatus }
   taste: { artists: string[]; genres: string[]; source: Source | null; updatedAt: string | null }
@@ -63,9 +112,13 @@ export interface AppConfig {
 export interface SongRequest {
   id: string
   text: string
-  status: 'open' | 'queued' | 'dismissed'
+  status: 'open' | 'queued' | 'played' | 'dismissed'
   by: { id: string; name: string }
   createdAt: string
+  /** When it went into the host's Spotify queue. Up next plays in this order. */
+  queuedAt?: string | null
+  /** The host's song right now. Status is then 'played', or sometimes 'queued'. */
+  playing?: boolean
 }
 
 export interface RoomSummary {
@@ -76,6 +129,20 @@ export interface RoomSummary {
   memberCount: number
   expiresAt: string
   endedAt: string | null
+  /** People nearby can find it on their Rooms page. */
+  listed?: boolean
+}
+
+/** An open room someone nearby listed: in your area ("here") or the one next to it ("around"). */
+export interface NearbyRoom {
+  code: string
+  name: string
+  hostName: string
+  host: Person
+  memberCount: number
+  expiresAt: string
+  zone: 'here' | 'around'
+  nowPlaying: { title: string; artist: string; art: string | null; playing: boolean } | null
 }
 
 export interface RoomPreview {

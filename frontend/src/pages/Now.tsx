@@ -3,11 +3,49 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Art, Eq, sourceName } from '../components/bits'
 import { PersonTile } from '../components/PersonTile'
+import { PlayerBar } from '../components/Player'
 import { Sonar } from '../components/Sonar'
 import { errorText, useToast } from '../components/Toasts'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import type { ShareMode } from '../lib/types'
 import { formatLeft, greeting, parseDate, timeAgo, useNow, usePolling } from '../lib/util'
+
+/** What people nearby see of your music: this song, or only the artists you play. Rooms you host show the song either way. */
+function ShareSwitch() {
+  const { me, setMe } = useAuth()
+  const toast = useToast()
+  const [want, setWant] = useState<ShareMode | null>(null)
+  if (!me) return null
+  const mode = want ?? me.shareMode
+  const pick = async (next: ShareMode) => {
+    if (next === mode) return
+    setWant(next)
+    try {
+      const { me: saved } = await api.updateMe({ shareMode: next })
+      setMe(saved)
+    } catch (e) {
+      toast(errorText(e), 'error')
+    } finally {
+      setWant(null)
+    }
+  }
+  return (
+    <div className="share-switch">
+      <span className="small muted" id="share-switch-label">
+        Others see
+      </span>
+      <div className="seg" role="group" aria-labelledby="share-switch-label">
+        <button type="button" aria-pressed={mode === 'live'} onClick={() => pick('live')}>
+          <AudioLines aria-hidden="true" /> This song
+        </button>
+        <button type="button" aria-pressed={mode === 'vibe'} onClick={() => pick('vibe')}>
+          <Users aria-hidden="true" /> Artists only
+        </button>
+      </div>
+    </div>
+  )
+}
 
 export function Now() {
   const { me, setMe } = useAuth()
@@ -23,7 +61,7 @@ export function Now() {
       setMe(next)
       return next
     },
-    20000,
+    5000,
     'now',
   )
   const { data: rooms } = usePolling(() => api.rooms(), 30000, 'rooms')
@@ -34,6 +72,7 @@ export function Now() {
   const until = parseDate(me.visibleUntil)
   const visible = until !== null && until > now
   const activeRooms = rooms?.rooms ?? []
+  const canPlay = me.sources.spotify.connected && !me.sources.spotify.needsReauth
 
   return (
     <div className="page now">
@@ -55,7 +94,7 @@ export function Now() {
           </div>
         ) : np ? (
           <>
-            <Art track={np} className={`np-art${np.playing ? ' spinning' : ''}`} />
+            <Art track={np} className={`np-art${np.playing ? ' spinning' : ''}`} eager />
             <div className="np-info">
               <span className="row small muted">
                 <Eq playing={np.playing} />
@@ -69,10 +108,7 @@ export function Now() {
                   <EyeOff aria-hidden="true" /> Hidden from others
                 </p>
               ) : (
-                <Link to="/you" className="share-pill" title="Change what people see">
-                  {me.shareMode === 'live' ? <AudioLines aria-hidden="true" /> : <Users aria-hidden="true" />}
-                  {me.shareMode === 'live' ? 'Others see this track' : 'Others see your artists only'}
-                </Link>
+                <ShareSwitch />
               )}
               {np.source === 'manual' && (
                 <button
@@ -92,6 +128,7 @@ export function Now() {
                   Stop sharing this track
                 </button>
               )}
+              {canPlay && <PlayerBar track={np} />}
             </div>
           </>
         ) : (
@@ -224,11 +261,15 @@ function NothingPlaying() {
   const manual = !me.sources.spotify.connected && !me.sources.lastfm.connected
 
   if (!manual) {
+    const canPlay = me.sources.spotify.connected && !me.sources.spotify.needsReauth
     return (
       <div className="np-empty">
         <Eq playing={false} />
         <h2 className="np-title">Nothing playing.</h2>
-        <p className="muted">Play something on {me.sources.spotify.connected ? 'Spotify' : 'a scrobbling app'} and it lands here.</p>
+        <p className="muted">
+          {canPlay ? 'Press play, or pick a song from Your music.' : 'Play something on a scrobbling app and it lands here.'}
+        </p>
+        {canPlay && <PlayerBar track={null} />}
       </div>
     )
   }

@@ -227,12 +227,62 @@
   align-items: start;
 }
 
+/* Song requests: grouped by Playing now, Up next, Requested, Played */
 .requests {
   display: grid;
-  gap: var(--s4);
+  gap: var(--s5);
+  min-width: 0;
   padding: var(--s5);
   border: var(--line);
   border-radius: var(--r-panel);
+}
+
+.req-head {
+  display: grid;
+  gap: var(--s1);
+}
+
+.req-head .section-title {
+  margin-bottom: var(--s1);
+}
+
+.req-form {
+  display: flex;
+  gap: var(--s2);
+}
+
+.req-form .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.req-groups {
+  display: grid;
+  gap: var(--s5);
+}
+
+.req-group {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.req-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  font-family: var(--font-body);
+  font-size: var(--t-s);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+  color: var(--p70);
+}
+
+.req-count {
+  font-size: var(--t-xs);
+  font-weight: 500;
+  color: var(--p55);
 }
 
 .req-list {
@@ -240,15 +290,16 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--s1);
 }
 
+/* Actions sit beside the song when they fit and drop to their own line, right-aligned, when not */
 .req {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  padding: var(--s2) 0;
+  column-gap: var(--s3);
+  row-gap: var(--s2);
+  padding: var(--s3) 0;
   border-bottom: var(--line);
 }
 
@@ -257,12 +308,103 @@
 }
 
 .req-text {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.req-title {
   font-weight: 600;
+  line-height: 1.3;
+  color: var(--p100);
   overflow-wrap: anywhere;
 }
 
-.req-queued .req-text {
+.req-meta {
+  font-size: var(--t-s);
+  line-height: 1.35;
   color: var(--p70);
+  overflow-wrap: anywhere;
+}
+
+.req-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin-left: auto;
+}
+
+.req-end .btn-icon {
+  --btn-fg: var(--p70);
+  width: 36px;
+  min-height: 36px;
+}
+
+.req-end .btn-icon:hover {
+  --btn-fg: var(--ink);
+}
+
+.req-status.chip {
+  min-height: 24px;
+  padding: 0 var(--s2);
+  font-size: var(--t-xs);
+  color: var(--p70);
+}
+
+.req-status.chip svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* The host's song right now: ink outline and a moving Eq, so it reads apart from the rest */
+.req-status.req-now {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.req-status .eq {
+  height: 10px;
+  gap: 2px;
+}
+
+.req-status .eq span {
+  width: 2px;
+}
+
+.req-played .req-title {
+  font-weight: 500;
+  color: var(--p70);
+}
+
+.req-played .req-meta {
+  color: var(--p55);
+}
+
+.req-played .avatar {
+  opacity: 0.6;
+}
+
+.req-played-icon {
+  color: var(--p55);
+}
+
+.requests .req-more {
+  --btn-fg: var(--p70);
+  justify-self: start;
+  margin-left: calc(var(--s3) * -1);
+}
+
+.requests .req-more:hover {
+  --btn-fg: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .requests {
+    padding: var(--s4);
+  }
 }
 
 .join-gate {

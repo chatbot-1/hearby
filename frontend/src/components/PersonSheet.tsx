@@ -1,6 +1,6 @@
 import { Ban, Check, Flag, MessageCircle, UserPlus, X } from 'lucide-react'
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import type { Person } from '../lib/types'
 import { Art, Avatar, Eq, MatchRing, sourceName } from './bits'
@@ -30,6 +30,10 @@ export function PersonSheetProvider({ children }: { children: ReactNode }) {
   const [person, setPerson] = useState<Person | null>(null)
   const [open, setOpen] = useState(false)
   const opts = useRef<OpenOptions>({ context: '' })
+  const { pathname } = useLocation()
+
+  // Going to another screen always closes the drawer.
+  useEffect(() => setOpen(false), [pathname])
 
   const show = useCallback((p: Person, o: OpenOptions) => {
     opts.current = o
@@ -50,8 +54,10 @@ export function PersonSheetProvider({ children }: { children: ReactNode }) {
             context={opts.current.context}
             onUpdate={(p) => {
               setPerson(p)
+              setOpen(false)
               opts.current.onChange?.()
             }}
+            onClose={() => setOpen(false)}
             onRemoved={() => {
               setOpen(false)
               opts.current.onChange?.()
@@ -67,11 +73,14 @@ function PersonDetail({
   person,
   context,
   onUpdate,
+  onClose,
   onRemoved,
 }: {
   person: Person
   context: string
+  /** An action finished: keep the new state and close the drawer. */
   onUpdate: (p: Person) => void
+  onClose: () => void
   onRemoved: () => void
 }) {
   const toast = useToast()
@@ -176,7 +185,7 @@ function PersonDetail({
   return (
     <div className="person">
       <div className="person-head">
-        <Avatar id={person.id} name={person.name} size={96} ring />
+        <Avatar id={person.id} name={person.name} size={96} ring photo={person.photo} />
         <div className="stack" style={{ gap: 'var(--s2)' }}>
           <h3 className="person-name">{person.name}</h3>
           {person.tagline && <p className="muted">{person.tagline}</p>}
@@ -268,7 +277,13 @@ function PersonDetail({
         )}
         {person.connection === 'mutual' && (
           <>
-            <button className="btn btn-primary btn-block" onClick={() => navigate(`/chat/${person.id}`)}>
+            <button
+              className="btn btn-primary btn-block"
+              onClick={() => {
+                onClose()
+                navigate(`/chat/${person.id}`)
+              }}
+            >
               <MessageCircle size={18} /> Message {person.name}
             </button>
             <button className="btn btn-quiet btn-block" disabled={busy} onClick={() => run(() => api.disconnectPerson(person.id), 'Connection removed')}>

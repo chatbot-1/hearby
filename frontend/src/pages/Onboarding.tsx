@@ -1,5 +1,5 @@
 import { Check, Hand, Radio, Music2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Logo } from '../components/bits'
 import { Blips, SIDE_BLIPS } from '../components/Blips'
@@ -7,11 +7,16 @@ import { TasteEditor } from '../components/TasteEditor'
 import { errorText, useToast } from '../components/Toasts'
 import { api } from '../lib/api'
 import { nextStore, useAuth } from '../lib/auth'
-import type { ShareMode } from '../lib/types'
+import type { Me, ShareMode } from '../lib/types'
 import '../styles/onboarding.css'
 
 type Step = 'you' | 'music' | 'taste' | 'sharing'
 const STEPS: Step[] = ['you', 'music', 'taste', 'sharing']
+// Signing up through Spotify or Last.fm fills in your taste, so those people skip the music and taste steps.
+const QUICK_STEPS: Step[] = ['you', 'sharing']
+
+const musicReady = (m: Me | null) =>
+  Boolean(m && (m.sources.spotify.connected || m.sources.lastfm.connected) && m.taste.artists.length > 0)
 const TITLES: Record<Step, string> = {
   you: 'First, who’s listening?',
   music: 'Where does your music come from?',
@@ -36,6 +41,7 @@ export function Onboarding() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const toast = useToast()
+  const [manual, setManual] = useState(params.get('manual') === '1')
 
   // Remember where to land afterwards (e.g. a room someone scanned into)
   useEffect(() => {
@@ -50,8 +56,13 @@ export function Onboarding() {
     return 'music'
   }, [me, requested])
 
+  // Someone already set up who opens this page goes straight in. Checked once on arrival only: finishing the
+  // age step with a Spotify taste must move on to sharing, not skip it.
+  const arrivalChecked = useRef(false)
   useEffect(() => {
-    if (status === 'ready' && me?.ageVerified && !requested && me.taste.artists.length > 0) {
+    if (status !== 'ready' || arrivalChecked.current) return
+    arrivalChecked.current = true
+    if (me?.ageVerified && !requested && me.taste.artists.length > 0) {
       navigate(nextStore.take() ?? '/now', { replace: true })
     }
   }, [status, me, requested, navigate])
@@ -61,18 +72,23 @@ export function Onboarding() {
 
   if (status === 'loading') return <div className="onb-loading" aria-busy="true" />
 
-  const index = STEPS.indexOf(step)
+  const steps = musicReady(me) && step !== 'music' && step !== 'taste' ? QUICK_STEPS : STEPS
+  const index = steps.indexOf(step)
+  // Signed out, with a music service available: pick how to join before any form.
+  const choosing = !me && !manual && (config.spotify || config.lastfm)
 
   return (
     <div className="onb">
       <aside className="onb-aside" aria-hidden="true">
         <Blips items={SIDE_BLIPS} />
-        <div className="onb-aside-copy">
-          <span className="onb-aside-step numeric">
-            {index + 1}
-            <small>/4</small>
-          </span>
-        </div>
+        {!choosing && (
+          <div className="onb-aside-copy">
+            <span className="onb-aside-step numeric">
+              {index + 1}
+              <small>/{steps.length}</small>
+            </span>
+          </div>
+        )}
       </aside>
 
       <div className="onb-main">
@@ -80,18 +96,26 @@ export function Onboarding() {
           <Link to="/" aria-label="Hearby home">
             <Logo size="s" />
           </Link>
-          <span className="small muted">Step {index + 1} of 4</span>
+          {!choosing && (
+            <span className="small muted">
+              Step {index + 1} of {steps.length}
+            </span>
+          )}
         </header>
 
-        <div className="onb-progress" aria-hidden="true">
-          {STEPS.map((s, i) => (
-            <span key={s} className={i <= index ? 'on' : ''} />
-          ))}
-        </div>
+        {!choosing && (
+          <div className="onb-progress" aria-hidden="true">
+            {steps.map((s, i) => (
+              <span key={s} className={i <= index ? 'on' : ''} />
+            ))}
+          </div>
+        )}
 
         <h1 className="onb-title">{TITLES[step]}</h1>
 
-        {step === 'you' && (
+        {step === 'you' && choosing && <StepStart onManual={() => setManual(true)} />}
+
+        {step === 'you' && !choosing && (
           <StepYou
             initialName={me?.name ?? ''}
             existing={Boolean(me)}
@@ -99,11 +123,12 @@ export function Onboarding() {
               if (me) {
                 const { me: next } = await api.verifyAge(input)
                 setMe(next)
+                go(musicReady(next) ? 'sharing' : 'music')
               } else {
                 const { token } = await api.signup(input)
                 await signIn(token)
+                go('music')
               }
-              go('music')
             }}
           />
         )}
@@ -122,30 +147,27 @@ export function Onboarding() {
                   <Check aria-hidden="true" />
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className="choice"
-                  disabled={!config.spotify}
-                  onClick={async () => {
-                    try {
-                      sessionStorage.setItem(ONBOARDING_RESUME, 'taste')
-                      const { url } = await api.oauthStart('spotify', 'link')
-                      window.location.assign(url)
-                    } catch (e) {
-                      toast(errorText(e), 'error')
-                    }
-                  }}
-                >
-                  <Music2 aria-hidden="true" />
-                  <span>
-                    <strong>Connect Spotify</strong>
-                    <span className="muted small">
-                      {config.spotify
-                        ? 'Your live track and top artists. In development, Spotify allows 5 listeners per app.'
-                        : 'Not set up on this server yet. Add a Spotify client ID to turn it on.'}
+                config.spotify && (
+                  <button
+                    type="button"
+                    className="choice"
+                    onClick={async () => {
+                      try {
+                        sessionStorage.setItem(ONBOARDING_RESUME, 'taste')
+                        const { url } = await api.oauthStart('spotify', 'link')
+                        window.location.assign(url)
+                      } catch (e) {
+                        toast(errorText(e), 'error')
+                      }
+                    }}
+                  >
+                    <Music2 aria-hidden="true" />
+                    <span>
+                      <strong>Connect Spotify</strong>
+                      <span className="muted small">Your top artists, and your track if you choose.</span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+                )
               )}
 
               {me.sources.lastfm.connected ? (
@@ -158,30 +180,27 @@ export function Onboarding() {
                   <Check aria-hidden="true" />
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className="choice"
-                  disabled={!config.lastfm}
-                  onClick={async () => {
-                    try {
-                      sessionStorage.setItem(ONBOARDING_RESUME, 'taste')
-                      const { url } = await api.oauthStart('lastfm', 'link')
-                      window.location.assign(url)
-                    } catch (e) {
-                      toast(errorText(e), 'error')
-                    }
-                  }}
-                >
-                  <Radio aria-hidden="true" />
-                  <span>
-                    <strong>Connect Last.fm</strong>
-                    <span className="muted small">
-                      {config.lastfm
-                        ? 'Works with Spotify, Apple Music and YouTube Music when they scrobble to Last.fm.'
-                        : 'Not set up on this server yet. Add a Last.fm API key to turn it on.'}
+                config.lastfm && (
+                  <button
+                    type="button"
+                    className="choice"
+                    onClick={async () => {
+                      try {
+                        sessionStorage.setItem(ONBOARDING_RESUME, 'taste')
+                        const { url } = await api.oauthStart('lastfm', 'link')
+                        window.location.assign(url)
+                      } catch (e) {
+                        toast(errorText(e), 'error')
+                      }
+                    }}
+                  >
+                    <Radio aria-hidden="true" />
+                    <span>
+                      <strong>Connect Last.fm</strong>
+                      <span className="muted small">Works with Apple Music and YouTube Music too.</span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+                )
               )}
 
               <button type="button" className="choice" onClick={() => go('taste')}>
@@ -204,6 +223,55 @@ export function Onboarding() {
 
         {step === 'sharing' && me && <StepSharing initial={me.shareMode} onDone={finish} />}
       </div>
+    </div>
+  )
+}
+
+/** Signed-out start: join through a music account, or fall back to the form and pick artists by hand. */
+function StepStart({ onManual }: { onManual: () => void }) {
+  const { config } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const start = async (provider: 'spotify' | 'lastfm') => {
+    setBusy(true)
+    setError('')
+    try {
+      const { url } = await api.oauthStart(provider, 'login')
+      window.location.assign(url)
+    } catch (e) {
+      setError(errorText(e))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="stack-l">
+      <div className="stack">
+        {config.spotify && (
+          <button type="button" className="btn btn-primary btn-big btn-block" disabled={busy} onClick={() => start('spotify')}>
+            <Music2 size={20} aria-hidden="true" /> Continue with Spotify
+          </button>
+        )}
+        {config.lastfm && (
+          <button
+            type="button"
+            className={`btn btn-big btn-block${config.spotify ? '' : ' btn-primary'}`}
+            disabled={busy}
+            onClick={() => start('lastfm')}
+          >
+            <Radio size={20} aria-hidden="true" /> Continue with Last.fm
+          </button>
+        )}
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <button type="button" className="btn btn-quiet" onClick={onManual}>
+        <Hand size={18} aria-hidden="true" /> {config.spotify ? 'No Spotify? Add artists by hand' : 'Add artists by hand instead'}
+      </button>
     </div>
   )
 }

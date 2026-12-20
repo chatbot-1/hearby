@@ -47,10 +47,7 @@ export function SignIn() {
     <CenterStage>
       <h1 className="center-title">Welcome back.</h1>
       {none ? (
-        <p className="lede">
-          This server doesn’t have Spotify or Last.fm sign-in turned on yet, so each account lives in the browser that created
-          it. Create a new one to look around.
-        </p>
+        <p className="lede">Your account lives in the browser that created it.</p>
       ) : (
         <p className="lede">Sign in with the music account you connected before.</p>
       )}
@@ -80,7 +77,7 @@ export function SignIn() {
 
 /** Spotify and Last.fm send people back here with a token in the URL fragment. */
 export function AuthCallback() {
-  const { signIn, refresh } = useAuth()
+  const { me, signIn, refresh } = useAuth()
   const navigate = useNavigate()
   const [error, setError] = useState('')
   const ran = useRef(false)
@@ -106,7 +103,7 @@ export function AuthCallback() {
       sessionStorage.removeItem(ONBOARDING_RESUME)
       if (!me.ageVerified) navigate('/start', { replace: true })
       else if (resume) navigate(`/start?step=${resume}`, { replace: true })
-      else if (params.get('linked')) navigate('/you', { replace: true })
+      else if (params.get('linked')) navigate(nextStore.take() ?? '/you', { replace: true })
       else navigate(nextStore.take() ?? '/now', { replace: true })
     })()
   }, [signIn, refresh, navigate])
@@ -121,9 +118,15 @@ export function AuthCallback() {
             <Link to="/signin" className="btn btn-primary">
               Try again
             </Link>
-            <Link to="/" className="btn btn-quiet">
-              Go home
-            </Link>
+            {me ? (
+              <Link to="/" className="btn btn-quiet">
+                Go home
+              </Link>
+            ) : (
+              <Link to="/start?manual=1" className="btn btn-quiet">
+                Add artists by hand
+              </Link>
+            )}
           </div>
         </>
       ) : (

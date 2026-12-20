@@ -1,0 +1,390 @@
+/* ---------- Player: running bar, controls, your music, devices ---------- */
+
+.player {
+  display: grid;
+  gap: var(--s3);
+  width: 100%;
+  max-width: 520px;
+}
+
+/* Running bar */
+.seek {
+  display: grid;
+  gap: var(--s1);
+}
+
+.seek-range {
+  --pct: 0%;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.seek-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(to right, var(--ink) var(--pct), var(--p20) var(--pct));
+}
+
+.seek-range::-moz-range-track {
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--p20);
+}
+
+.seek-range::-moz-range-progress {
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+}
+
+.seek-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  transform: scale(0.85);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+
+.seek-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  transform: scale(0.85);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+
+.seek-range:hover::-webkit-slider-thumb,
+.seek-range:active::-webkit-slider-thumb,
+.seek-range:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+.seek-range:hover::-moz-range-thumb,
+.seek-range:active::-moz-range-thumb,
+.seek-range:focus-visible::-moz-range-thumb {
+  transform: scale(1.2);
+}
+
+.seek-range:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.seek-bar {
+  height: 4px;
+  margin: 8px 0;
+  border-radius: var(--r-pill);
+  background: var(--p20);
+  overflow: hidden;
+}
+
+.seek-bar span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 500ms linear;
+}
+
+.seek-times {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--t-xs);
+  color: var(--p70);
+}
+
+/* Controls */
+.player-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.player-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.player-play {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--ground);
+  transition:
+    transform var(--d-fast) var(--ease-out),
+    background-color var(--d-fast) var(--ease-out);
+}
+
+.player-play:hover {
+  background: var(--p85);
+  transform: scale(1.04);
+}
+
+.player-play:active {
+  transform: scale(0.97);
+}
+
+.player-play[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.player-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+/* Shuffle: dim when off; full ink with a dot under it when on, like Spotify */
+.btn.player-shuffle {
+  --btn-fg: var(--p70);
+  position: relative;
+}
+
+.btn.player-shuffle:hover,
+.btn.player-shuffle[aria-pressed='true'] {
+  --btn-fg: var(--ink);
+}
+
+.player-shuffle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: scale(0);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+
+.player-shuffle[aria-pressed='true']::after {
+  transform: scale(1);
+}
+
+/* The device's own name, cut short when long */
+.player-device {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.player-device svg {
+  flex: none;
+}
+
+.player-device-name {
+  min-width: 0;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Reconnect nudge */
+.reconnect {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: var(--line);
+  border-radius: var(--r-ctrl);
+  background: var(--p07);
+}
+
+.reconnect .btn {
+  width: fit-content;
+}
+
+.reconnect-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) var(--s4);
+}
+
+.reconnect-compact p {
+  flex: 1 1 200px;
+  margin: 0;
+}
+
+/* Your music */
+.music {
+  display: grid;
+  gap: var(--s4);
+}
+
+.music-tabs {
+  margin-bottom: 0;
+}
+
+/* Play and Shuffle drop to their own line, right-aligned, before the name gets too short to read */
+.music-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-left: calc(var(--s2) * -1);
+}
+
+.music-head .music-heading {
+  flex: 1 1 8rem;
+}
+
+.music-head-flat {
+  margin-left: 0;
+}
+
+.music-actions {
+  display: flex;
+  flex: none;
+  gap: var(--s2);
+  margin-left: auto;
+}
+
+.music-heading {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-m);
+  font-weight: 700;
+}
+
+.music-more {
+  justify-self: center;
+}
+
+.pane-note {
+  display: grid;
+  gap: var(--s3);
+  justify-items: start;
+  padding: var(--s3) 0;
+}
+
+.trk-list,
+.device-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.trk {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.trk-main,
+.device {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 56px;
+  padding: var(--s2);
+  margin: 0 calc(var(--s2) * -1);
+  border: 0;
+  border-radius: var(--r-ctrl);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  transition: background-color var(--d-fast) var(--ease-out);
+}
+
+.trk-main:hover,
+.device:hover {
+  background: var(--p07);
+}
+
+.trk-main[disabled],
+.device[disabled] {
+  cursor: progress;
+}
+
+.trk-art {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+
+.trk-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.trk-title,
+.trk-artist {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trk-title {
+  font-weight: 600;
+}
+
+.trk-artist {
+  font-size: var(--t-s);
+  color: var(--p70);
+}
+
+.trk-time {
+  flex: none;
+  font-size: var(--t-xs);
+  color: var(--p55);
+}
+
+.device {
+  margin: 0;
+  padding: var(--s3);
+}
+
+.device svg {
+  flex: none;
+  color: var(--p70);
+}
+
+.device-on {
+  background: var(--p12);
+}
+
+.device-on svg,
+.device-on .trk-artist {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seek-bar span {
+    transition: none;
+  }
+
+  .player-play,
+  .player-play:hover {
+    transform: none;
+  }
+}

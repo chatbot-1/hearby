@@ -10,7 +10,7 @@ from ..errors import ApiError, bad_request
 from ..extensions import db
 from ..models import LastfmAccount, OAuthState, SpotifyAccount, User
 from ..music import lastfm, spotify
-from ..music.nowplaying import sync_taste
+from ..music.nowplaying import paused, sync_taste
 from ..security import auth_required, current_user, end_session, issue_token, limiter
 from ..textfilter import has_abuse
 from ..util import clean_text, utcnow
@@ -76,8 +76,23 @@ def verify_age():
 
 @bp.post("/auth/logout")
 def logout():
+    stop_music(current_user())
     end_session()
     return jsonify(ok=True)
+
+
+def stop_music(user: User | None) -> None:
+    """Signing out stops your music, on whichever device it's playing. Best effort: never blocks signing out."""
+    acc = db.session.get(SpotifyAccount, user.id) if user else None
+    if not acc or acc.needs_reauth or not spotify.configured():
+        return
+    try:
+        spotify.pause(acc)
+    except (ApiError, spotify.SpotifyError, OSError) as e:
+        current_app.logger.info("couldn't pause on sign-out for %s: %s", user.id, e)
+        return
+    paused(user)
+    db.session.commit()
 
 
 # ---------- OAuth helpers ----------
@@ -160,8 +175,9 @@ def spotify_callback():
     except spotify.SpotifyError as e:
         current_app.logger.warning("Spotify callback failed: %s", e)
         if e.status == 403:
+            # Personal-tier apps only admit accounts added under User Management in the Spotify dashboard.
             return _back(
-                error="Spotify blocked this account. In development, add the account in your Spotify app's User Management first."
+                error="This Spotify account isn't on Hearby's invite list yet. Ask whoever invited you to add it, or add artists by hand."
             )
         return _back(error="Spotify didn't finish the sign-in. Try again.")
 
@@ -175,6 +191,7 @@ def spotify_callback():
             db.session.add(acc)
         acc.spotify_id = spotify_id
         acc.display_name = (prof.get("display_name") or spotify_id)[:120]
+        acc.image_url = spotify.profile_image(prof)
         spotify.store_tokens(acc, tok)
 
     return _finish(st, existing.user_id if existing else None, attach, prof.get("display_name") or "")
