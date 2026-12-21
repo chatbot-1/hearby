@@ -52,6 +52,8 @@ Both are optional. Without them, people add artists by hand and share a track ma
 
 ## Moving to MySQL
 
-Set `DATABASE_URL=mysql+pymysql://user:password@host:3306/hearby?charset=utf8mb4` in `backend/.env`. Tables are created on start-up.
+Set `DATABASE_URL=mysql://user:password@host:3306/hearby` in `backend/.env`. Tables are created on start-up. A remote host gets an encrypted connection automatically.
 
-Before running several API workers, move two things out of memory and into Redis: radar presence (`app/presence.py`) and rate limits (`app/security.py`).
+## Going live
+
+[DEPLOY.md](DEPLOY.md) puts Hearby online for free: TiDB Cloud for the database, Render for the API, Cloudflare Pages for the web app.

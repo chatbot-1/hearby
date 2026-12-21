@@ -1,4 +1,9 @@
-"""Start the API for local development: python run.py"""
+"""Start the API.
+
+Locally: python run.py
+In production: gunicorn --workers 1 --threads 8 --timeout 60 --bind 0.0.0.0:$PORT run:app
+(one worker, because the radar and rate limits live in memory unless REDIS_URL is set)
+"""
 
 import os
 

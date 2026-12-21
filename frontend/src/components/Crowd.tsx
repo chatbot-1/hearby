@@ -140,7 +140,7 @@ function readQr(host: Element): boolean[][] | null {
   return grid
 }
 
-function build(w: number, h: number, zones: { q0: Rect[]; q2: Rect[] }, pitch: number, qr: boolean[][] | null, small: boolean) {
+function build(w: number, h: number, zones: { q0: Rect[]; q2: Rect[] }, pitch: number, qr: boolean[][] | null, small: boolean, seen = h) {
   const rowH = pitch * 0.866
   const k1 = Math.random() * 10
   const k2 = Math.random() * 10
@@ -196,9 +196,10 @@ function build(w: number, h: number, zones: { q0: Rect[]; q2: Rect[] }, pitch: n
   // Fly the nearest dots into the QR code's dark modules
   if (qr) {
     const n = qr.length
-    const size = small ? Math.min(w * 0.74, h * 0.4) : Math.min(h * 0.6, w * 0.36)
+    // Sized to the part of the stage on screen: a phone on its side shows less than the stage's minimum height
+    const size = small ? Math.min(w * 0.74, seen * 0.4) : Math.min(seen * 0.6, w * 0.36)
     const cx = small ? w / 2 : w * 0.71
-    const cy = small ? h * 0.33 : h * 0.53
+    const cy = small ? seen * 0.33 : seen * 0.53
     const mod = size / n
     const cells: { x: number; y: number }[] = []
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr[y][x]) cells.push({ x: cx - size / 2 + (x + 0.5) * mod, y: cy - size / 2 + (y + 0.5) * mod })
@@ -289,6 +290,9 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
     const countdownEl = host.querySelector<HTMLElement>('[data-countdown]')
     let w = 0
     let h = 0
+    /** The size the dots were laid out for. Measuring again (a font swap) must not hide a real resize. */
+    let builtW = 0
+    let builtH = 0
     let dpr = 1
     let small = false
     let pitch = 24
@@ -381,7 +385,9 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
 
     const rebuild = (fresh: boolean) => {
       measure()
-      const built = build(w, h, zones, pitch, readQr(host), small)
+      builtW = w
+      builtH = h
+      const built = build(w, h, zones, pitch, readQr(host), small, Math.min(h, window.innerHeight))
       dotsRef.current = built.dots
       mod = built.mod
       code = built.code
@@ -789,13 +795,16 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
 
     let resizeTimer = 0
     let built = false
+    // Mobile URL bars change the height a little while scrolling: ignore that
+    const outgrown = () => {
+      const box = root.getBoundingClientRect()
+      return Math.abs(box.width - builtW) > 2 || Math.abs(box.height - builtH) > 120
+    }
     const ro = new ResizeObserver(() => {
       if (!built) return
       window.clearTimeout(resizeTimer)
       resizeTimer = window.setTimeout(() => {
-        const box = root.getBoundingClientRect()
-        // Mobile URL bars change the height a little while scrolling: ignore that
-        if (Math.abs(box.width - w) > 2 || Math.abs(box.height - h) > 120) {
+        if (outgrown()) {
           rebuild(false)
           start()
         }
@@ -829,6 +838,13 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
     // A late font swap moves the words: re-mark which dots sit under them
     const onFonts = () => {
       if (!built) return
+      // The screen changed size too (a phone turned, a browser settling its width): lay everything out again
+      if (outgrown()) {
+        window.clearTimeout(resizeTimer)
+        rebuild(false)
+        start()
+        return
+      }
       measure()
       for (const d of dotsRef.current) {
         const zone0 = zones.q0.find((q) => inside(d.gx, d.gy, q))

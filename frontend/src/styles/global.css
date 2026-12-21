@@ -975,6 +975,132 @@ dialog.dialog[open][data-closing]::backdrop {
   }
 }
 
+/* ---------- Waking server ----------
+   Free hosting sleeps when idle. The card sits where toasts do; while it shows (html[data-waking]),
+   toasts move up above it and the page gets room at the bottom, so nothing stays covered. */
+
+.wake {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--nav-h) + var(--s4) + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 90;
+  width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.wake-card {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: var(--line);
+  border-radius: var(--r-ctrl);
+  background: color-mix(in oklab, var(--ink) 8%, var(--ground));
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  animation: wake-in var(--d-base) var(--ease-out);
+}
+
+.wake-card[data-leaving] {
+  animation: wake-out var(--d-base) var(--ease-in-out) forwards;
+}
+
+.wake-spin {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--p20);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  animation: wake-spin 0.9s linear infinite;
+}
+
+.wake-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.wake-text strong {
+  font-size: var(--t-s);
+  font-weight: 600;
+}
+
+.wake-text span {
+  font-size: var(--t-xs);
+  color: var(--p70);
+}
+
+@keyframes wake-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes wake-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes wake-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wake-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes wake-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+:root[data-waking] body {
+  padding-bottom: calc(var(--wake-h) + var(--s2));
+}
+
+:root[data-waking] .toasts {
+  bottom: calc(var(--nav-h) + var(--s4) + env(safe-area-inset-bottom) + var(--wake-h) + var(--s2));
+}
+
+@media (min-width: 900px) {
+  .wake {
+    bottom: var(--s6);
+  }
+
+  /* In the app, centre both on the content column beside the rail */
+  body:has(.shell) .wake,
+  body:has(.shell) .toasts {
+    left: calc(50% + var(--rail-w) / 2);
+  }
+
+  :root[data-waking] .toasts {
+    bottom: calc(var(--s6) + var(--wake-h) + var(--s2));
+  }
+}
+
+/* Fade only, no slide; the spinner holds still (the rule below stops it). !important beats that rule. */
+@media (prefers-reduced-motion: reduce) {
+  .wake-card {
+    animation-name: wake-fade-in;
+    animation-duration: 160ms !important;
+  }
+
+  .wake-card[data-leaving] {
+    animation-name: wake-fade-out;
+    animation-duration: 160ms !important;
+  }
+}
+
 /* ---------- Skeletons ---------- */
 
 .skeleton {

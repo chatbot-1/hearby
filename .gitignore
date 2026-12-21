@@ -11,3 +11,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 *.tsbuildinfo
+# frontend env (VITE_API_URL is set in Cloudflare, not committed)
+frontend/.env
+frontend/.env.*
+!frontend/.env.example

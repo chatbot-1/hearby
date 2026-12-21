@@ -167,21 +167,26 @@ export function useNow(ms = 1000): number {
 }
 
 /**
- * Loads data now, then again every `ms` while the tab is visible.
- * Stale responses from an earlier key are dropped.
+ * Loads data now, then again every `ms` while the tab is visible. A tick is skipped while the last load
+ * is still out (a waking server can hold one for a minute). Stale responses from an earlier key are dropped.
+ * `initial`: a cached copy to show until the first answer, so `loading && !data` skips the skeleton.
  */
-export function usePolling<T>(load: (() => Promise<T>) | null, ms: number, key: string) {
-  const [data, setData] = useState<T | null>(null)
+export function usePolling<T>(load: (() => Promise<T>) | null, ms: number, key: string, initial?: () => T | null) {
+  const [data, setData] = useState<T | null>(() => (load ? (initial?.() ?? null) : null))
   const [error, setError] = useState<Error | null>(null)
   const [loading, setLoading] = useState(true)
   const loadRef = useRef(load)
   loadRef.current = load
+  const initialRef = useRef(initial)
+  initialRef.current = initial
   const runId = useRef(0)
+  const inFlight = useRef(0)
 
   const reload = useCallback(async () => {
     const fn = loadRef.current
     if (!fn) return
     const id = ++runId.current
+    inFlight.current = id
     try {
       const result = await fn()
       if (id !== runId.current) return
@@ -192,28 +197,27 @@ export function usePolling<T>(load: (() => Promise<T>) | null, ms: number, key: 
       setError(e as Error)
     } finally {
       if (id === runId.current) setLoading(false)
+      if (inFlight.current === id) inFlight.current = 0
     }
   }, [])
 
   useEffect(() => {
     setLoading(true)
-    setData(null)
+    setData(loadRef.current ? (initialRef.current?.() ?? null) : null)
     setError(null)
     if (!loadRef.current) {
       setLoading(false)
       return
     }
     void reload()
-    const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void reload()
-    }, ms)
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void reload()
+    const tick = () => {
+      if (document.visibilityState === 'visible' && !inFlight.current) void reload()
     }
-    document.addEventListener('visibilitychange', onVisible)
+    const id = window.setInterval(tick, ms)
+    document.addEventListener('visibilitychange', tick)
     return () => {
       window.clearInterval(id)
-      document.removeEventListener('visibilitychange', onVisible)
+      document.removeEventListener('visibilitychange', tick)
       runId.current++
     }
   }, [key, ms, reload])

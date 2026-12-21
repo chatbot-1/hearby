@@ -1,6 +1,7 @@
 import { ArrowLeft, SendHorizontal } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
+import { useBack } from '../lib/nav'
 import { Avatar, Empty, Eq } from '../components/bits'
 import { usePersonSheet } from '../components/PersonSheet'
 import { errorText, useToast } from '../components/Toasts'
@@ -12,7 +13,7 @@ import '../styles/chat.css'
 
 export function Chat() {
   const { id = '' } = useParams()
-  const navigate = useNavigate()
+  const { back } = useBack()
   const toast = useToast()
   const openPerson = usePersonSheet()
   const [text, setText] = useState('')
@@ -79,7 +80,7 @@ export function Chat() {
   return (
     <div className="chat">
       <header className="chat-head">
-        <button type="button" className="btn btn-icon" onClick={() => navigate('/people')} aria-label="Back to People" title="Back">
+        <button type="button" className="btn btn-icon" onClick={back} aria-label="Back" title="Back">
           <ArrowLeft size={20} />
         </button>
         <button

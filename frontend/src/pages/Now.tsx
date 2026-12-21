@@ -6,7 +6,7 @@ import { PersonTile } from '../components/PersonTile'
 import { PlayerBar } from '../components/Player'
 import { Sonar } from '../components/Sonar'
 import { errorText, useToast } from '../components/Toasts'
-import { api } from '../lib/api'
+import { api, cached } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { ShareMode } from '../lib/types'
 import { formatLeft, greeting, parseDate, timeAgo, useNow, usePolling } from '../lib/util'
@@ -48,7 +48,7 @@ function ShareSwitch() {
 }
 
 export function Now() {
-  const { me, setMe } = useAuth()
+  const { me, setMe, stale } = useAuth()
   const navigate = useNavigate()
   const toast = useToast()
   const now = useNow(30000)
@@ -64,8 +64,8 @@ export function Now() {
     5000,
     'now',
   )
-  const { data: rooms } = usePolling(() => api.rooms(), 30000, 'rooms')
-  const { data: connects, reload: reloadConnects } = usePolling(() => api.connects(), 20000, 'connects')
+  const { data: rooms } = usePolling(() => api.rooms(), 30000, 'rooms', cached.rooms)
+  const { data: connects, reload: reloadConnects } = usePolling(() => api.connects(), 20000, 'connects', cached.connects)
 
   if (!me) return null
   const np = me.nowPlaying
@@ -129,6 +129,16 @@ export function Now() {
                 </button>
               )}
               {canPlay && <PlayerBar track={np} />}
+            </div>
+          </>
+        ) : stale ? (
+          // Last visit's copy has no song in it: hold the space until the live one says what's on
+          <>
+            <div className="np-art skeleton" aria-hidden="true" />
+            <div className="np-info" aria-hidden="true">
+              <div className="skeleton" style={{ height: 14, width: 120 }} />
+              <div className="skeleton" style={{ height: 34, width: '70%' }} />
+              <div className="skeleton" style={{ height: 22, width: '40%' }} />
             </div>
           </>
         ) : (

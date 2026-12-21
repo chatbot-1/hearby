@@ -19,12 +19,71 @@ import type {
   SpotifyTrack,
 } from './types'
 
+/** Same origin in development (Vite proxies /api); the API's own address in production builds. */
+const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
+
+/** Full address of an API path, e.g. apiUrl('/api/health'). */
+export const apiUrl = (path: string) => `${API_BASE}${path}`
+
 const TOKEN_KEY = 'hearby.token'
+const CACHE_PREFIX = 'hearby.cache.'
 
 export const tokenStore = {
   get: () => localStorage.getItem(TOKEN_KEY),
-  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  set: (token: string) => {
+    // Another account's copies must never show
+    if (localStorage.getItem(TOKEN_KEY) !== token) cacheStore.clear()
+    localStorage.setItem(TOKEN_KEY, token)
+  },
+  /** Signing out and a 401 both land here, so the cached copies go with the token. */
+  clear: () => {
+    localStorage.removeItem(TOKEN_KEY)
+    cacheStore.clear()
+  },
+}
+
+/** Last good answers for the first screens, shown at once while a sleeping server wakes. Kept only while signed in. */
+export const cacheStore = {
+  read<T>(name: string): T | null {
+    if (!tokenStore.get()) return null
+    try {
+      const raw = localStorage.getItem(CACHE_PREFIX + name)
+      return raw ? (JSON.parse(raw) as T) : null
+    } catch {
+      return null
+    }
+  },
+  write(name: string, value: unknown) {
+    if (!tokenStore.get()) return
+    try {
+      localStorage.setItem(CACHE_PREFIX + name, JSON.stringify(value))
+    } catch {
+      // Storage full or blocked: the copy is only a nicety
+    }
+  },
+  clear() {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i)
+      if (key?.startsWith(CACHE_PREFIX)) localStorage.removeItem(key)
+    }
+  },
+}
+
+const keep =
+  <T>(name: string) =>
+  (data: T) => {
+    cacheStore.write(name, data)
+    return data
+  }
+
+/** Cached lists for usePolling to start from. */
+export const cached = {
+  rooms: () => {
+    const data = cacheStore.read<{ rooms: RoomSummary[] }>('rooms')
+    const now = Date.now()
+    return data && { rooms: data.rooms.filter((r) => !r.endedAt && Date.parse(r.expiresAt) > now) }
+  },
+  connects: () => cacheStore.read<ConnectsResult>('connects'),
 }
 
 export class ApiError extends Error {
@@ -39,32 +98,148 @@ export class ApiError extends Error {
 
 export const UNAUTHORIZED_EVENT = 'hearby:unauthorized'
 
+/* ---------- Server status ----------
+   Free hosting puts the API to sleep when idle and takes up to a minute to wake. Meanwhile requests hang,
+   fail at the network level, or come back as the host's own 502/503/504 page (HTML, no CORS headers). */
+
+export type ServerStatus = 'ok' | 'waking'
+
+const SLOW_MS = 2500 // pending this long with no answer lately: it's waking
+const AWAKE_MS = 14 * 60_000 // answered this recently, so it can't be asleep yet (the host sleeps after 15 min idle)
+const GIVE_UP_MS = 90_000 // GETs retry for this long; nothing waits longer
+const BACKOFF_MS = [1000, 2000, 4000] // then every 5 s
+const BACKOFF_MAX_MS = 5000
+const ASLEEP = new Set([502, 503, 504])
+const WAKING_TEXT = 'Hearby is waking up. Try again in a few seconds.'
+const TOO_LONG_TEXT = 'Hearby is taking too long to answer. Try again in a moment.'
+
+let serverStatus: ServerStatus = 'ok'
+let lastAnswer = 0
+const statusListeners = new Set<() => void>()
+
+export const getServerStatus = () => serverStatus
+
+export function subscribeServerStatus(cb: () => void) {
+  statusListeners.add(cb)
+  return () => {
+    statusListeners.delete(cb)
+  }
+}
+
+function setServerStatus(next: ServerStatus) {
+  if (next === serverStatus) return
+  serverStatus = next
+  statusListeners.forEach((cb) => cb())
+  if (next === 'waking') void probe()
+}
+
+const backoff = (attempt: number) => BACKOFF_MS[attempt] ?? BACKOFF_MAX_MS
+const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
+
+type Outcome =
+  | { kind: 'answer'; status: number; ok: boolean; data: unknown }
+  | { kind: 'asleep' } // no answer, or the host's own 502/503/504 page
+  | { kind: 'timeout' }
+
+/** One fetch. Any real answer, errors included, means the server is up. */
+async function call(url: string, init: RequestInit, timeoutMs: number): Promise<Outcome> {
+  const ctrl = new AbortController()
+  const timer = window.setTimeout(() => ctrl.abort(), Math.max(0, timeoutMs))
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal })
+    const text = await res.text()
+    let data: unknown = null
+    try {
+      data = text ? JSON.parse(text) : null
+    } catch {
+      // Not JSON: the host's error pages are HTML
+    }
+    // Hearby's own 502s (Spotify trouble) are JSON with an error; the host's aren't.
+    if (ASLEEP.has(res.status) && !(data as { error?: unknown } | null)?.error) return { kind: 'asleep' }
+    lastAnswer = Date.now()
+    setServerStatus('ok')
+    return { kind: 'answer', status: res.status, ok: res.ok, data }
+  } catch {
+    return ctrl.signal.aborted ? { kind: 'timeout' } : { kind: 'asleep' }
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+const ping = () => call(apiUrl('/api/health'), { cache: 'no-store' }, GIVE_UP_MS)
+
+/** While waking, check the health route until it answers, so the banner clears even when nothing else is loading. */
+let probing = false
+async function probe() {
+  if (probing) return
+  probing = true
+  for (let attempt = 0; serverStatus === 'waking'; attempt++) {
+    await sleep(backoff(attempt))
+    if (serverStatus === 'waking' && document.visibilityState === 'visible') await ping()
+  }
+  probing = false
+}
+
+/** Starts a sleeping server waking. Quiet: no banner, errors ignored. */
+export function wakeServer() {
+  void ping()
+}
+
+/** Wakes it again when the tab comes back after a long break. */
+export function wakeServerOnReturn(afterMs = 10 * 60_000) {
+  let hiddenAt = 0
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now()
+    else if (hiddenAt && Date.now() - hiddenAt > afterMs) wakeServer()
+  })
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = tokenStore.get()
   if (token) headers.Authorization = `Bearer ${token}`
+  const init: RequestInit = { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }
 
-  let res: Response
+  // GETs are safe to repeat, so they wait out a sleeping server. Anything else fails fast instead.
+  const started = Date.now()
+  const deadline = started + GIVE_UP_MS
+  let troubled = false
+  const flag = () => {
+    if (troubled || Date.now() - lastAnswer > AWAKE_MS) setServerStatus('waking')
+  }
+  const slow = window.setTimeout(flag, SLOW_MS)
+
+  let out: Outcome
   try {
-    res = await fetch(`/api${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-  } catch {
-    throw new ApiError(0, 'network', "Can't reach the Hearby server. Check that it's running, then try again.")
+    for (let attempt = 0; ; attempt++) {
+      out = await call(apiUrl(`/api${path}`), init, deadline - Date.now())
+      if (out.kind === 'answer') break
+      if (out.kind === 'timeout') throw new ApiError(0, 'network', TOO_LONG_TEXT)
+      troubled = true
+      if (method !== 'GET') {
+        setServerStatus('waking')
+        throw new ApiError(0, 'waking', WAKING_TEXT)
+      }
+      if (Date.now() - started >= SLOW_MS) flag()
+      const wait = backoff(attempt)
+      if (Date.now() + wait >= deadline) throw new ApiError(0, 'network', TOO_LONG_TEXT)
+      await sleep(wait)
+    }
+  } finally {
+    window.clearTimeout(slow)
   }
 
-  const data = await res.json().catch(() => null)
-  if (!res.ok) {
-    if (res.status === 401 && token) {
+  const data = out.data as { error?: { code?: string; message?: string } } | null
+  if (!out.ok) {
+    if (out.status === 401 && token) {
       tokenStore.clear()
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
     }
     const err = data?.error
-    throw new ApiError(res.status, err?.code ?? 'error', err?.message ?? `The server answered with ${res.status}.`)
+    throw new ApiError(out.status, err?.code ?? 'error', err?.message ?? 'Something went wrong. Try again.')
   }
+  if (data === null) throw new ApiError(out.status, 'bad_reply', "Hearby's answer didn't come through. Try again.")
   return data as T
 }
 
@@ -103,7 +278,7 @@ export const api = {
   radar: (cell: string) => get<RadarResult>(`/radar?cell=${encodeURIComponent(cell)}`),
 
   // Rooms
-  rooms: () => get<{ rooms: RoomSummary[] }>('/rooms'),
+  rooms: () => get<{ rooms: RoomSummary[] }>('/rooms').then(keep('rooms')),
   /** cell: the host's coarse area, so people nearby can find the room. Leave it out for code only. */
   createRoom: (name: string, hours: number, cell?: string | null) => post<{ room: Room }>('/rooms', { name, hours, cell: cell ?? null }),
   nearbyRooms: (cell: string) => get<{ rooms: NearbyRoom[] }>(`/rooms/nearby?cell=${encodeURIComponent(cell)}`),
@@ -147,7 +322,7 @@ export const api = {
 
   // People
   person: (id: string) => get<{ person: Person }>(`/people/${id}`),
-  connects: () => get<ConnectsResult>('/connects'),
+  connects: () => get<ConnectsResult>('/connects').then(keep('connects')),
   connect: (id: string) => post<{ person: Person }>(`/connects/${id}`),
   accept: (id: string) => post<{ person: Person }>(`/connects/${id}/accept`),
   decline: (id: string) => post<{ person: Person }>(`/connects/${id}/decline`),

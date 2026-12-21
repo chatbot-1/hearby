@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Art, Avatar, Empty, Eq } from '../components/bits'
 import { errorText, useToast } from '../components/Toasts'
-import { api } from '../lib/api'
+import { api, cached } from '../lib/api'
 import type { NearbyRoom } from '../lib/types'
 import { currentCell, formatLeft, parseDate, useNow, usePolling } from '../lib/util'
 
@@ -67,7 +67,7 @@ export function Rooms() {
   const [listed, setListed] = useState(() => localStorage.getItem(LIST_KEY) !== 'off')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const { data } = usePolling(() => api.rooms(), 15000, 'rooms-page')
+  const { data } = usePolling(() => api.rooms(), 15000, 'rooms-page', cached.rooms)
   const find = !!params.get('find')
   const near = useNearbyCell(find)
 

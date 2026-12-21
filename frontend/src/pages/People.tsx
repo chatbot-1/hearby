@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Empty } from '../components/bits'
 import { PersonTile } from '../components/PersonTile'
 import { errorText, useToast } from '../components/Toasts'
-import { api } from '../lib/api'
+import { api, cached } from '../lib/api'
 import { usePolling } from '../lib/util'
 
 type Tab = 'connections' | 'requests' | 'crossed'
@@ -14,7 +14,7 @@ export function People() {
   const tab = (params.get('tab') as Tab) || 'connections'
   const toast = useToast()
   const [busyId, setBusyId] = useState<string | null>(null)
-  const connects = usePolling(() => api.connects(), 10000, 'people-connects')
+  const connects = usePolling(() => api.connects(), 10000, 'people-connects', cached.connects)
   const encounters = usePolling(tab === 'crossed' ? () => api.encounters() : null, 30000, `enc:${tab}`)
 
   const incoming = connects.data?.incoming ?? []
