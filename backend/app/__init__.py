@@ -71,6 +71,12 @@ def create_app(config: type = Config) -> Flask:
     db.init_app(app)
     register_error_handlers(app)
 
+    from .presence import presence
+    from .security import limiter
+
+    presence.init_app(app)
+    limiter.init_app(app)
+
     from . import models  # noqa: F401  (register tables before create_all)
     from .api import auth, me, player, radar, rooms, social
 

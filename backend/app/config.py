@@ -20,6 +20,10 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
     JSON_SORT_KEYS = False
 
+    # Redis keeps the radar and rate limits shared across workers and restarts,
+    # e.g. REDIS_URL=redis://localhost:6379/0. Empty keeps them in this process.
+    REDIS_URL = os.getenv("REDIS_URL", "").strip()
+
     # Where the React app lives; OAuth callbacks send people back here.
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 

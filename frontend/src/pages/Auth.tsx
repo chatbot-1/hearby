@@ -2,7 +2,7 @@ import { Music2, Radio } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Logo } from '../components/bits'
-import { Blips, HERO_BLIPS } from '../components/Blips'
+import { DotField } from '../components/DotField'
 import { errorText } from '../components/Toasts'
 import { api } from '../lib/api'
 import { nextStore, useAuth } from '../lib/auth'
@@ -11,7 +11,7 @@ import { ONBOARDING_RESUME } from './Onboarding'
 function CenterStage({ children }: { children: React.ReactNode }) {
   return (
     <div className="center-stage">
-      <Blips items={HERO_BLIPS.slice(0, 4).map((b, i) => ({ ...b, x: [14, 86, 18, 84][i], y: [22, 30, 78, 72][i] }))} />
+      <DotField clear=".center-stage-body, .center-stage-top a" focus={[0.84, 0.22]} />
       <header className="center-stage-top">
         <Link to="/" aria-label="Hearby home">
           <Logo size="s" />

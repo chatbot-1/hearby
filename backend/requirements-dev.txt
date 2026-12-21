@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8
+# In-process Redis for the Redis store tests
+fakeredis>=2.20

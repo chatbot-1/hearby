@@ -161,6 +161,8 @@ export interface Room extends RoomSummary {
   members: Person[]
   requests: SongRequest[]
   hostCanQueue: boolean
+  /** Covers of the host's next songs, fetched ahead so the picture changes with the song. */
+  nextArt?: string[]
   active: boolean
 }
 

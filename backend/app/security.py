@@ -1,6 +1,7 @@
-"""Bearer-token sessions, the auth decorator, and a small in-memory rate limiter."""
+"""Bearer-token sessions, the auth decorator, and a sliding-window rate limiter."""
 
 import hashlib
+import logging
 import secrets
 import threading
 import time
@@ -13,7 +14,10 @@ from flask import g, request
 from .errors import ApiError
 from .extensions import db
 from .models import Session, User
+from .presence import redis, redis_client
 from .util import utcnow
+
+log = logging.getLogger(__name__)
 
 
 def hash_token(token: str) -> str:
@@ -73,8 +77,8 @@ def auth_required(verified: bool = True):
     return deco
 
 
-class RateLimiter:
-    """Sliding-window limits kept in memory. Swap for Redis when running several workers."""
+class MemoryRateLimiter:
+    """Sliding-window limits kept in this process."""
 
     def __init__(self):
         self._hits: dict[str, deque] = defaultdict(deque)
@@ -89,6 +93,54 @@ class RateLimiter:
             if len(q) >= limit:
                 raise ApiError(429, "rate_limited", message)
             q.append(now)
+
+
+class RedisRateLimiter:
+    """The same window in Redis, shared by every worker. Lets requests through while Redis is down."""
+
+    PREFIX = "hearby:rl:"
+
+    def __init__(self, client):
+        self.r = client
+        self._warned_at = 0.0
+
+    def hit(self, key: str, limit: int, window_s: int, message: str) -> None:
+        k = self.PREFIX + key
+        now = time.time()
+        member = f"{now:.6f}:{secrets.token_hex(4)}"
+        try:
+            p = self.r.pipeline()
+            p.zremrangebyscore(k, "-inf", f"({now - window_s}")
+            p.zadd(k, {member: now})
+            p.zcard(k)
+            p.expire(k, int(window_s) + 1)
+            count = p.execute()[2]
+            if count > limit:
+                self.r.zrem(k, member)  # a refused hit doesn't count, same as in memory
+        except (redis.RedisError, OSError) as err:
+            if now - self._warned_at > 60:
+                self._warned_at = now
+                log.warning("Rate limits are off until Redis is back: %s", err)
+            return
+        if count > limit:
+            raise ApiError(429, "rate_limited", message)
+
+
+class RateLimiter:
+    """What the routes call. create_app() picks the store: Redis when REDIS_URL works, else memory."""
+
+    def __init__(self):
+        self.store = MemoryRateLimiter()
+
+    def init_app(self, app) -> None:
+        client = redis_client(app)
+        if client is not None:
+            self.store = RedisRateLimiter(client)
+        elif not isinstance(self.store, MemoryRateLimiter):
+            self.store = MemoryRateLimiter()
+
+    def hit(self, key: str, limit: int, window_s: int, message: str) -> None:
+        self.store.hit(key, limit, window_s, message)
 
 
 limiter = RateLimiter()

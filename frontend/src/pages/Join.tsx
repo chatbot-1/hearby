@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Logo } from '../components/bits'
-import { Blips, HERO_BLIPS } from '../components/Blips'
+import { DotField } from '../components/DotField'
 
 /** Public code entry. Signed-out guests go through onboarding and land in the room. */
 export function Join() {
@@ -10,7 +10,7 @@ export function Join() {
 
   return (
     <div className="center-stage">
-      <Blips items={HERO_BLIPS.slice(0, 4).map((b, i) => ({ ...b, x: [14, 86, 18, 84][i], y: [22, 30, 78, 72][i] }))} />
+      <DotField clear=".center-stage-body, .center-stage-top a" focus={[0.16, 0.78]} />
       <header className="center-stage-top">
         <Link to="/" aria-label="Hearby home">
           <Logo size="s" />

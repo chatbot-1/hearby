@@ -8,7 +8,7 @@ from flask import Blueprint, g, jsonify, request
 from .. import demo
 from ..errors import bad_request, forbidden
 from ..extensions import db
-from ..geohash import PRECISION, is_valid, neighbours
+from ..geohash import RADAR_PRECISION, is_valid, neighbours
 from ..models import User
 from ..music.nowplaying import refresh_many
 from ..presence import presence
@@ -20,9 +20,9 @@ bp = Blueprint("radar", __name__)
 
 
 def _cell(value) -> str:
-    if not isinstance(value, str) or not is_valid(value) or len(value) < PRECISION:
+    if not isinstance(value, str) or not is_valid(value) or len(value) < RADAR_PRECISION:
         raise bad_request("Location wasn't readable. Try again.", "cell")
-    return value.lower()[:PRECISION]
+    return value.lower()[:RADAR_PRECISION]
 
 
 @bp.post("/visibility")
@@ -65,7 +65,7 @@ def radar():
     hidden = blocked_ids(me.id)
     entries = [(uid, c) for uid, c in presence.in_cells(cells) if uid != me.id and uid not in hidden]
     if demo.enabled() and not any(uid.startswith("demo_") for uid, _ in entries):
-        # Presence lives in memory, so a restart or a new cell leaves the demo radar empty.
+        # Demo listeners are placed when someone goes visible, so a restart (in-memory presence) or a new cell can leave the demo radar empty.
         demo.on_visible(my_cell, until_ts)
         entries = [(uid, c) for uid, c in presence.in_cells(cells) if uid != me.id and uid not in hidden]
     users = {u.id: u for u in User.query.filter(User.id.in_([uid for uid, _ in entries])).all()} if entries else {}

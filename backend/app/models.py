@@ -64,6 +64,8 @@ class User(db.Model):
     np_duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     np_progress_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     np_progress_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Covers of the next few songs in the queue, so a room's guests can fetch them before the host skips
+    np_next_art: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
     # Track shared by hand (no Spotify or Last.fm)
     manual_title: Mapped[str | None] = mapped_column(String(200), nullable=True)

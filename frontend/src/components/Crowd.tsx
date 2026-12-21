@@ -11,25 +11,30 @@ export interface CrowdPerson {
   The landing story, drawn as a halftone crowd: one dot per listener.
 
   Hero: every dot ticks to its own tempo, parties drift through as blobs
-  beating together, and a couple of listeners pop up.
-  Scroll: the crowd flies together into a real room QR code.
-  Scroll on: the code breaks back into the crowd, and dots disappear as the
-  radar countdown runs out.
+  beating together, and a couple of listeners pop up, always clear of the words.
+  Scroll: a scan frame closes in and the crowd flies together into a real room QR code.
+  Scroll on: the code breaks back into the crowd, and listeners fade to empty
+  seats as the radar countdown runs out.
 
   The pointer is "you": the crowd swells around it, and resting it in the
   hero pops someone up. Dot positions are decoration, never a location.
 */
 
-/** Scroll timeline for the story section, 0..1. The page copy fades on the same marks. */
+/** Scroll timeline for the story section, 0..1. The page copy fades on the same marks,
+    and each hand-off is short so there's always something to read. */
 export const STORY = {
-  heroOut: [0.03, 0.1],
-  toQr: [0.07, 0.3],
-  roomIn: [0.24, 0.31],
-  roomOut: [0.5, 0.56],
-  fromQr: [0.5, 0.64],
-  radarIn: [0.6, 0.68],
-  countdown: [0.66, 0.96],
+  heroOut: [0.02, 0.07],
+  toQr: [0.04, 0.24],
+  roomIn: [0.07, 0.12],
+  roomOut: [0.45, 0.5],
+  fromQr: [0.45, 0.535],
+  radarIn: [0.5, 0.55],
+  countdown: [0.56, 0.9],
 } as const
+
+/** The scan frame around the code: closes in as the flight starts, lets go as the code breaks */
+const FRAME_IN = [0.06, 0.13] as const
+const FRAME_OUT = [0.45, 0.5] as const
 
 const COUNTDOWN_FROM = 47 * 60 + 12
 
@@ -89,9 +94,18 @@ interface Pop {
   leaving: boolean
 }
 
-const CARD_W = 240
+/** Room for a pop card when placing it: a little wider than the widest card */
+const CARD_W = 272
 const CARD_H = 48
 const STEM = 18
+/** How far a pop card keeps from the words and buttons */
+const POP_GAP = 48
+const POP_GAP_SMALL = 24
+/** On wide screens pops stay this far right of the copy */
+const POP_COLUMN_GAP = 96
+/** An empty seat once someone's gone: a faint, even grid */
+const SEAT_R = 1
+const SEAT_A = 0.2
 const PART_START = 0.35
 const PART_END = 1.5
 const BUCKETS = 7
@@ -131,9 +145,10 @@ function build(w: number, h: number, zones: { q0: Rect[]; q2: Rect[] }, pitch: n
   const k1 = Math.random() * 10
   const k2 = Math.random() * 10
   const k3 = Math.random() * 10
-  // The crowd is thickest around one spot, so the hero has some weight opposite the words
-  const fx = small ? w * 0.7 : w * 0.78
-  const fy = small ? h * 0.22 : h * 0.34
+  // The crowd is thickest around one spot opposite the words, where the pops land:
+  // right of the copy on wide screens, between the headline and the buttons on phones
+  const fx = small ? w * 0.62 : w * 0.75
+  const fy = small ? h * 0.56 : h * 0.5
   const reachF = Math.max(w, h) * 0.62
   const dots: Dot[] = []
 
@@ -204,9 +219,36 @@ function build(w: number, h: number, zones: { q0: Rect[]; q2: Rect[] }, pitch: n
       d.k = Math.random()
       d.curve = (Math.random() - 0.5) * 120
     })
-    return { dots, mod }
+    return { dots, mod, code: { cx, cy, size } }
   }
-  return { dots, mod: 0 }
+  return { dots, mod: 0, code: null }
+}
+
+/** A camera's scan frame: four corners around the code */
+function drawFrame(ctx: CanvasRenderingContext2D, code: { cx: number; cy: number; size: number }, mod: number, scale: number, width: number) {
+  const half = (code.size / 2 + mod * 1.6) * scale
+  const arm = Math.max(18, code.size * 0.12)
+  const x0 = code.cx - half
+  const y0 = code.cy - half
+  const x1 = code.cx + half
+  const y1 = code.cy + half
+  ctx.lineWidth = width
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(x0, y0 + arm)
+  ctx.lineTo(x0, y0)
+  ctx.lineTo(x0 + arm, y0)
+  ctx.moveTo(x1 - arm, y0)
+  ctx.lineTo(x1, y0)
+  ctx.lineTo(x1, y0 + arm)
+  ctx.moveTo(x1, y1 - arm)
+  ctx.lineTo(x1, y1)
+  ctx.lineTo(x1 - arm, y1)
+  ctx.moveTo(x0 + arm, y1)
+  ctx.lineTo(x0, y1)
+  ctx.lineTo(x0, y1 - arm)
+  ctx.stroke()
 }
 
 function makeParties(w: number, h: number, small: boolean): Party[] {
@@ -251,7 +293,12 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
     let small = false
     let pitch = 24
     let mod = 0
+    let code: { cx: number; cy: number; size: number } | null = null
     let zones: { q0: Rect[]; q2: Rect[] } = { q0: [], q2: [] }
+    /** Hero words and buttons with a margin around them: pops never land here */
+    let calm: Rect[] = []
+    /** On wide screens pops stay right of the copy */
+    let popMinX = 0
     let parties: Party[] = []
     let ink = '#1ed760'
     let t0 = performance.now()
@@ -281,6 +328,8 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
       const total = box.height - window.innerHeight
       progress = total > 0 ? clamp01(-box.top / total) : 0
       story.style.setProperty('--p', progress.toFixed(4))
+      // How far the crowd has flown into the code: the room code's letters fill in on it
+      story.style.setProperty('--q', span(progress, STORY.toQr).toFixed(3))
       story.dataset.chapter = progress < STORY.heroOut[1] ? '0' : progress < STORY.roomOut[1] ? '1' : '2'
       if (countdownEl) {
         const left = 1 - span(progress, STORY.countdown)
@@ -305,16 +354,26 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
       const pad = small ? 8 : 14
+      const gap = small ? POP_GAP_SMALL : POP_GAP
       const q0: Rect[] = []
       const q2: Rect[] = []
+      calm = []
+      popMinX = 0
       for (const el of Array.from(host.querySelectorAll<HTMLElement>('[data-quiet]'))) {
         const r = el.getBoundingClientRect()
-        const rect = { l: r.left - box.left - pad, t: r.top - box.top - pad, r: r.right - box.left + pad, b: r.bottom - box.top + pad }
-        // data-quiet="0 2" names chapters; a bare data-quiet (React writes "true") means the hero
+        const l = r.left - box.left
+        const t = r.top - box.top
+        const rect = { l: l - pad, t: t - pad, r: l + r.width + pad, b: t + r.height + pad }
+        // data-quiet="0 2" names chapters; a bare data-quiet (React writes "true") means the hero copy
         const value = el.dataset.quiet
-        const which = value && value !== 'true' ? value.split(' ') : ['0']
-        if (which.includes('0')) q0.push(rect)
+        const hero = !value || value === 'true'
+        const which = hero ? ['0'] : value.split(' ')
+        if (which.includes('0')) {
+          q0.push(rect)
+          calm.push({ l: l - gap, t: t - gap, r: l + r.width + gap, b: t + r.height + gap })
+        }
         if (which.includes('2')) q2.push(rect)
+        if (hero && !small) popMinX = Math.max(popMinX, l + r.width + POP_COLUMN_GAP)
       }
       zones = { q0, q2 }
       ink = getComputedStyle(root).getPropertyValue('--ink').trim() || ink
@@ -325,6 +384,7 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
       const built = build(w, h, zones, pitch, readQr(host), small)
       dotsRef.current = built.dots
       mod = built.mod
+      code = built.code
       parties = makeParties(w, h, small)
       if (fresh) t0 = performance.now()
       else for (const d of dotsRef.current) d.born = 0
@@ -354,14 +414,15 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
       const make = (below: boolean) => {
         let shift = 0
         const left = x - cw / 2
-        if (left < 8) shift = 8 - left
-        if (left + cw > w - 8) shift = w - 8 - (left + cw)
+        if (left < 12) shift = 12 - left
+        if (left + cw > w - 12) shift = w - 12 - (left + cw)
         const t = below ? y + STEM : y - STEM - CARD_H
         return { below, shift, rect: { l: left + shift, r: left + shift + cw, t, b: t + CARD_H } }
       }
       const above = make(false)
       const below = make(true)
-      const fits = (s: typeof above) => s.rect.t > 70 && s.rect.b < h - 4 && !zones.q0.some((q) => overlaps(s.rect, q))
+      const fits = (s: typeof above) =>
+        s.rect.t > 70 && s.rect.b < h - 4 && s.rect.l > popMinX && !calm.some((q) => overlaps(s.rect, q))
       if (fits(above)) return { ...above, ok: true }
       if (fits(below)) return { ...below, ok: true }
       return { ...(above.rect.t > 4 ? above : below), ok: false }
@@ -391,7 +452,8 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
       commit()
     }
 
-    const poppable = (d: Dot, t: number) => !d.q0 && t - d.born > 0.4
+    const poppable = (d: Dot, t: number) =>
+      !d.q0 && t - d.born > 0.4 && d.sx > popMinX && !calm.some((q) => inside(d.sx, d.sy, q))
 
     const spawn = (now: number, life: number) => {
       const t = reduce ? 99 : (now - t0) / 1000
@@ -456,6 +518,7 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
         return
       }
       if (popsRef.current.some((p) => !p.leaving && ptr.x > p.rect.l && ptr.x < p.rect.r && ptr.y > p.rect.t && ptr.y < p.rect.b)) return
+      if (!place(dots[best].sx, dots[best].sy).ok) return
       add(best, Infinity, true)
     }
 
@@ -494,6 +557,8 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
       }
       const qrMix = gIn * (1 - gOut)
       const tm = span(progress, STORY.countdown)
+      // The radar words arrive while the code is still breaking up: keep the flying dots off them
+      const radarWords = reduce ? (progress >= STORY.radarIn[0] ? 1 : 0) : span(progress, STORY.radarIn)
       const heroHide = part * (1 - gIn)
 
       for (let b = 0; b < BUCKETS; b++) paths[b] = new Path2D()
@@ -526,6 +591,7 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
           x = lerp(x, d.qx, fly) + bend
           y = lerp(y, d.qy, fly) - bend * 0.4
           if (d.q0) hide *= 1 - fly
+          if (radarWords > 0 && zones.q2.some((q) => inside(x, y, q))) hide = Math.max(hide, Math.min(1, radarWords * 3))
         }
         d.sx = x
         d.sy = y
@@ -571,11 +637,11 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
           a *= 1 - 0.62 * qrMix
         }
 
-        // The radar countdown: people drop off until nobody's left
+        // The radar countdown: people drop off one by one, leaving an even field of empty seats
         if (gOut > 0) {
           const stay = lerp(1, clamp01((d.fade - tm) / 0.05), gOut)
-          r *= 0.35 + 0.65 * stay
-          a *= stay
+          r = lerp(SEAT_R, r, stay)
+          a = lerp(SEAT_A, a, stay)
         }
 
         r *= 0.35 + 0.65 * easeOut(life)
@@ -597,6 +663,23 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
       ctx.fill(halos)
       ctx.globalAlpha = 1
       ctx.fill(cores)
+
+      // The scan frame: it closes in on the code as the crowd flies in, and lets go as it breaks
+      if (code) {
+        let frameIn = span(progress, FRAME_IN)
+        let frameOut = span(progress, FRAME_OUT)
+        if (reduce) {
+          frameIn = frameIn < 0.5 ? 0 : 1
+          frameOut = frameOut < 0.5 ? 0 : 1
+        }
+        const show = frameIn * (1 - frameOut)
+        if (show > 0.01) {
+          ctx.strokeStyle = ink
+          ctx.globalAlpha = show
+          drawFrame(ctx, code, mod, 1 + 0.16 * (1 - easeOut(frameIn)) + 0.08 * easeInOut(frameOut), small ? 2 : 2.5)
+          ctx.globalAlpha = 1
+        }
+      }
 
       for (const p of popsRef.current) {
         const el = popEls.current.get(p.key)
@@ -692,7 +775,9 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
           best = i
         }
       })
-      if (best >= 0 && !popsRef.current.some((p) => p.dot === best && !p.leaving)) add(best, performance.now() + 3600, false)
+      if (best < 0 || popsRef.current.some((p) => p.dot === best && !p.leaving)) return
+      const d = dotsRef.current[best]
+      if (place(d.sx, d.sy).ok) add(best, performance.now() + 3600, false)
     }
 
     if (!reduce && fine) {

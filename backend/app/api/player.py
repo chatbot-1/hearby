@@ -291,7 +291,10 @@ def resume():
 @spotify_call
 def up_next():
     """Covers of what plays next, to fetch ahead so Next swaps the picture at once."""
-    res = jsonify(art=spotify.upcoming_art(_browse()))
+    art = spotify.upcoming_art(_browse())
+    g.user.np_next_art = art  # the room's guests fetch these too
+    db.session.commit()
+    res = jsonify(art=art)
     res.headers["Cache-Control"] = "no-store"
     return res
 
