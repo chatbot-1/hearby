@@ -1,8 +1,8 @@
 import { Check, Copy, LogOut, MapPin, Power } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Art, Avatar, cssVar, Empty, Eq } from '../components/bits'
+import { Art, Avatar, cssVar, Empty, Eq, preloadArt } from '../components/bits'
 import { PersonTile } from '../components/PersonTile'
 import { usePersonSheet } from '../components/PersonSheet'
 import { PlayerBar, SongProgress } from '../components/Player'
@@ -143,6 +143,12 @@ function RoomView({ room, reload }: { room: RoomT; reload: () => Promise<void> }
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [listing, setListing] = useState(false)
+  const nextArt = room.nextArt?.join(' ') ?? ''
+
+  // Fetch the host's next covers ahead, so when they skip, the record changes with the title.
+  useEffect(() => {
+    if (nextArt) preloadArt(nextArt.split(' '))
+  }, [nextArt])
 
   // Host: let people nearby find the room in their Near you list (at your area now), or go back to code only.
   const toggleListing = async () => {

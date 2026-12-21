@@ -16,26 +16,6 @@
   border-right: var(--line);
 }
 
-.onb-aside-copy {
-  position: absolute;
-  inset: auto var(--s6) var(--s6) var(--s6);
-}
-
-.onb-aside-step {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: clamp(4rem, 9vw, 7.5rem);
-  line-height: 0.8;
-  letter-spacing: -0.045em;
-  text-shadow: 0 0 40px var(--ground), 0 0 80px var(--ground);
-}
-
-.onb-aside-step small {
-  font-size: 0.3em;
-  letter-spacing: -0.02em;
-  color: var(--p70);
-}
-
 .onb-main {
   width: min(600px, 100%);
   padding: var(--s6) clamp(var(--s4), 5vw, var(--s8)) var(--s9);

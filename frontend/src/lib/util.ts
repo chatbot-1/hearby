@@ -5,8 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz'
 
 /**
- * Encode a position as a geohash cell. Precision 6 is a cell of roughly
- * 1.2 km x 0.6 km: the only location Hearby ever sends to the server.
+ * Encode a position as a geohash cell, the only location Hearby ever sends to the server.
+ * Precision 6 is roughly 1.2 km x 0.6 km (rooms nearby); 7 is roughly 150 m x 150 m (the radar).
  */
 export function geohash(lat: number, lon: number, precision = 6): string {
   let latLo = -90
@@ -47,15 +47,19 @@ export function geohash(lat: number, lon: number, precision = 6): string {
   return hash
 }
 
-/** Your rough area (about 1 km), the only location that leaves the browser. `instead`: what to suggest if it can't. */
-export function currentCell(instead = 'to use the radar, or join a room instead'): Promise<string> {
+export const ROOM_CELL = 6
+export const RADAR_CELL = 7
+
+/** Your rough area, the only location that leaves the browser: about 1 km for rooms, about 150 m for the radar.
+ * `instead`: what to suggest if location is blocked. */
+export function currentCell(instead = 'to use the radar, or join a room instead', precision = ROOM_CELL): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!('geolocation' in navigator)) {
       reject(new Error("This browser can't share a location. Join a room with its code instead."))
       return
     }
     navigator.geolocation.getCurrentPosition(
-      (pos) => resolve(geohash(pos.coords.latitude, pos.coords.longitude, 6)),
+      (pos) => resolve(geohash(pos.coords.latitude, pos.coords.longitude, precision)),
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
           reject(new Error(`Location is blocked for this site. Allow it in your browser settings ${instead}.`))

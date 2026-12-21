@@ -163,6 +163,8 @@ def _room_json(room: Room, me: User) -> dict:
             "members": people_json(me, members),
             "requests": _requests_json(room, hidden, host.np_uri if host and host.np_playing and active else None),
             "hostCanQueue": room.host_id == me.id and _host_can_queue(room),
+            # Covers of the host's next songs, so guests' screens can swap the picture as soon as the song changes
+            "nextArt": (host.np_next_art or [])[:3] if active and host and not host.private_session else [],
         }
     )
     return data

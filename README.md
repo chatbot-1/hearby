@@ -29,6 +29,16 @@ npm run dev
 
 Vite forwards `/api` to the Flask server, so open http://localhost:5173 and create an account.
 
+## Run the backend tests
+
+```sh
+cd backend
+.venv/bin/pip install -r requirements-dev.txt   # first time only
+.venv/bin/python -m pytest
+```
+
+Each test runs on a throwaway SQLite file with a fake Spotify, so it never touches `hearby.db`, `.env` or the running server.
+
 ## Demo listeners
 
 With `DEMO_MODE=1` (the default), eight demo listeners fill rooms, show up on the radar, accept connects and reply in chat, so you can try everything alone. Set `DEMO_MODE=0` to turn them off.

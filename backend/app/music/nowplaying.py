@@ -44,6 +44,7 @@ def _apply(user: User, track: dict | None) -> None:
         user.np_progress_at = now
     else:
         user.np_ends_at = None
+        user.np_next_art = None
         user.np_uri = user.np_duration_ms = user.np_progress_ms = user.np_progress_at = None
         user.np_shuffle = user.np_device = user.np_context = None
         user.np_title = user.np_artist = user.np_album = user.np_art = user.np_url = None
@@ -177,6 +178,8 @@ def refresh(user: User, force: bool = False, fast: bool = False) -> bool:
                     current_app.logger.info("keep-going failed for %s: %s", user.id, e.message)
             if track:
                 track["source"] = "spotify"
+                if track.get("uri") != user.np_uri:
+                    user.np_next_art = _next_art(sp, user) if fast or force else None
         elif lf and lastfm.configured():
             called = True
             track = lastfm.current_track(lf.username)
@@ -191,6 +194,15 @@ def refresh(user: User, force: bool = False, fast: bool = False) -> bool:
         track = _manual_track(user)
     _apply(user, track)
     return called
+
+
+def _next_art(sp: SpotifyAccount, user: User) -> list[str] | None:
+    """The next covers in the queue, checked once per song for room hosts (and you on your Now screen)."""
+    try:
+        return spotify.upcoming_art(sp)
+    except (ApiError, spotify.SpotifyError, OSError) as e:
+        current_app.logger.info("up-next covers failed for %s: %s", user.id, e)
+        return None
 
 
 def refresh_many(users: list[User], budget: int = 6, hosts: set[str] | None = None) -> None:

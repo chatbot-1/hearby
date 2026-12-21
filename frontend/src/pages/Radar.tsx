@@ -9,7 +9,7 @@ import { errorText, useToast } from '../components/Toasts'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { Person } from '../lib/types'
-import { currentCell, formatCountdown, hashString, parseDate, seeded, useNow, usePolling } from '../lib/util'
+import { currentCell, formatCountdown, RADAR_CELL, hashString, parseDate, seeded, useNow, usePolling } from '../lib/util'
 import '../styles/radar.css'
 
 const DURATIONS = [
@@ -61,7 +61,7 @@ export function Radar() {
 
   const locate = useCallback(async () => {
     try {
-      const c = await currentCell()
+      const c = await currentCell(undefined, RADAR_CELL)
       setCell(c)
       setLocError('')
       return c
@@ -86,7 +86,7 @@ export function Radar() {
   const goVisible = async () => {
     setBusy(true)
     try {
-      const c = cell ?? (await currentCell())
+      const c = cell ?? (await currentCell(undefined, RADAR_CELL))
       setCell(c)
       setLocError('')
       const { me: next } = await api.goVisible(minutes, c)

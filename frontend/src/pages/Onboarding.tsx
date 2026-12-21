@@ -2,7 +2,7 @@ import { Check, Hand, Radio, Music2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Logo } from '../components/bits'
-import { Blips, SIDE_BLIPS } from '../components/Blips'
+import { DotField } from '../components/DotField'
 import { TasteEditor } from '../components/TasteEditor'
 import { errorText, useToast } from '../components/Toasts'
 import { api } from '../lib/api'
@@ -79,16 +79,9 @@ export function Onboarding() {
 
   return (
     <div className="onb">
+      {/* The crowd fills in as you go: a quarter lit on the first step, all of it on the last */}
       <aside className="onb-aside" aria-hidden="true">
-        <Blips items={SIDE_BLIPS} />
-        {!choosing && (
-          <div className="onb-aside-copy">
-            <span className="onb-aside-step numeric">
-              {index + 1}
-              <small>/{steps.length}</small>
-            </span>
-          </div>
-        )}
+        <DotField fill={choosing ? 0.2 : (index + 1) / steps.length} focus={[0.58, 0.46]} />
       </aside>
 
       <div className="onb-main">

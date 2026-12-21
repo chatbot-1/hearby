@@ -2,7 +2,8 @@
 
 _BASE32 = "0123456789bcdefghjkmnpqrstuvwxyz"
 _DECODE = {c: i for i, c in enumerate(_BASE32)}
-PRECISION = 6  # about 1.2 km x 0.6 km
+PRECISION = 6  # about 1.2 km x 0.6 km: finding rooms nearby
+RADAR_PRECISION = 7  # about 150 m x 150 m: the radar, so "here" means the same block or venue
 
 
 def is_valid(cell: str) -> bool:

@@ -94,7 +94,7 @@ export function Landing() {
                   <Link to="/signin" className="btn btn-quiet btn-small">
                     Sign in
                   </Link>
-                  <Link to="/start" className="btn btn-small">
+                  <Link to="/start" className="btn btn-small land-signup">
                     Create account
                   </Link>
                 </>
@@ -103,37 +103,40 @@ export function Landing() {
           </header>
 
           <div className="chapter chapter-hero" style={windowFor(ALWAYS_IN, STORY.heroOut)}>
-            <h1 id="hero-title" className="hero-title">
-              <span className="hero-line" data-quiet>
-                <span className="hero-line-in">Hear who’s</span>
-              </span>
-              <span className="hero-line" data-quiet>
-                <span className="hero-line-in">
-                  near<i className="hero-dot" aria-hidden="true" />
+            <div className="hero-copy">
+              <h1 id="hero-title" className="hero-title">
+                <span className="hero-line" data-quiet>
+                  <span className="hero-line-in">Hear who’s</span>
                 </span>
-              </span>
-            </h1>
-            <div className="hero-foot">
+                <span className="hero-line" data-quiet>
+                  <span className="hero-line-in">
+                    near<i className="hero-dot" aria-hidden="true" />
+                  </span>
+                </span>
+              </h1>
               <p className="hero-lede" data-quiet>
                 Rooms for the party. A radar for everywhere else.
               </p>
-              <div className="hero-cta" data-quiet>
-                <Link to={startHref} className="btn btn-primary btn-big">
-                  Start a room
-                </Link>
-                <Link to="/join" className="btn btn-big">
-                  Join with a code
-                </Link>
-              </div>
+            </div>
+            <div className="hero-cta" data-quiet>
+              <Link to={startHref} className="btn btn-primary btn-big">
+                Start a room
+              </Link>
+              <Link to="/join" className="btn btn-big">
+                Join with a code
+              </Link>
             </div>
           </div>
 
           <div className="chapter chapter-room" style={windowFor(STORY.roomIn, STORY.roomOut)}>
             <h2 className="chapter-title">One code. Whole room.</h2>
             <p className="chapter-line">Scan it and you’re in. Everyone sees what’s playing.</p>
-            <div className="chapter-code" aria-label={`Room code ${CODE}`}>
+            {/* The letters fill in as the crowd flies into the code */}
+            <div className="chapter-code" role="img" aria-label={`Room code ${CODE}`}>
               {CODE.split('').map((c, i) => (
-                <span key={c + i}>{c}</span>
+                <span key={c + i} style={{ ['--i' as string]: i }}>
+                  <b>{c}</b>
+                </span>
               ))}
             </div>
           </div>
@@ -144,7 +147,7 @@ export function Landing() {
             </h2>
             <div className="chapter-clock" data-quiet="2">
               <span className="clock-pill">
-                <span className="live-dot" />
+                <span className="clock-dot" />
                 <span className="clock-on">Visible</span>
                 <span className="clock-off">Hidden</span>
               </span>
@@ -152,7 +155,7 @@ export function Landing() {
                 47:12
               </span>
             </div>
-            <p className="chapter-line" data-quiet="2">
+            <p className="chapter-line clock-end" data-quiet="2">
               Then you’re gone.
             </p>
           </div>
@@ -213,24 +216,12 @@ function TryIt({ startHref }: { startHref: string }) {
 
   return (
     <section className="try inverted" aria-labelledby="try-title">
-      <div className="try-pick">
-        <h2 id="try-title" className="land-h2">
-          Tap what you play.
-        </h2>
-        <div className="try-chips" role="group" aria-label="Artists">
-          {PICKS.map((a) => (
-            <button key={a} type="button" className="try-chip" aria-pressed={picked.includes(a)} onClick={() => toggle(a)}>
-              {a}
-            </button>
-          ))}
-        </div>
-        <Link to={startHref} className="btn btn-primary btn-big try-cta">
-          Find them for real
-        </Link>
-      </div>
+      <h2 id="try-title" className="land-h2 try-title">
+        Tap what you play.
+      </h2>
 
+      {/* On a phone this sits between the heading and the chips, so every tap shows right here */}
       <div className="try-stage normal">
-        <TastePool people={people} />
         <p className="try-best" aria-live="polite">
           {picked.length === 0 ? (
             'Tap an artist'
@@ -242,7 +233,20 @@ function TryIt({ startHref }: { startHref: string }) {
             'Nobody here plays those yet'
           )}
         </p>
+        <TastePool people={people} />
       </div>
+
+      <div className="try-chips" role="group" aria-label="Artists">
+        {PICKS.map((a) => (
+          <button key={a} type="button" className="try-chip" aria-pressed={picked.includes(a)} onClick={() => toggle(a)}>
+            {a}
+          </button>
+        ))}
+      </div>
+
+      <Link to={startHref} className="btn btn-primary btn-big try-cta">
+        Find them for real
+      </Link>
     </section>
   )
 }
