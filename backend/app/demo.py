@@ -190,6 +190,50 @@ def on_room_created(room: Room) -> None:
             db.session.add(Connect(from_id=bots[-1].id, to_id=room.host_id, created_at=now + timedelta(seconds=50)))
 
 
+NEARBY_NAMES = ["Rooftop sessions", "Chai & chill", "Courtyard jam", "Late night drive", "Sunday sangeet", "Terrace tunes"]
+
+
+def on_nearby(cell: str, viewer_id: str) -> None:
+    """Keep two demo rooms open around you, one in your area and one next to it, so there's something to join."""
+    if not enabled():
+        return
+    from .api.rooms import _new_code
+    from .geohash import neighbours
+
+    now = utcnow()
+    around = sorted(neighbours(cell))
+    open_here = Room.query.filter(
+        Room.cell.in_({cell, *around}),
+        Room.host_id.like("demo_%"),
+        Room.ended_at.is_(None),
+        Room.expires_at > now,
+    ).count()
+    bots = _bots(len(BOTS), {viewer_id})
+    if open_here or len(bots) < 8:
+        return
+    names = random.sample(NEARBY_NAMES, 2)
+    for i, (host, guests) in enumerate(((bots[0], bots[1:5]), (bots[5], bots[6:8]))):
+        started = now - timedelta(minutes=25 + i * 20)
+        room = Room(
+            code=_new_code(),
+            name=names[i],
+            host_id=host.id,
+            cell=cell if i == 0 or not around else random.choice(around),
+            created_at=started,
+            expires_at=now + timedelta(hours=3 + i * 2),
+        )
+        db.session.add(room)
+        db.session.flush()
+        db.session.add(RoomMember(room_id=room.id, user_id=host.id, joined_at=started))
+        for k, guest in enumerate(guests):
+            db.session.add(RoomMember(room_id=room.id, user_id=guest.id, joined_at=now - timedelta(minutes=3 + k * 4)))
+        for k, guest in enumerate(guests[:3]):
+            title, artist = random.choice(_BY_ID[guest.id]["tracks"])
+            db.session.add(
+                SongRequest(room_id=room.id, user_id=guest.id, text=f"{title} by {artist}", created_at=now - timedelta(minutes=1 + k))
+            )
+
+
 def on_room_joined(room: Room, user: User) -> None:
     if not enabled():
         return

@@ -196,7 +196,7 @@ export function Radar() {
                 <Empty
                   title="Nobody else yet"
                   action={
-                    <Link to="/rooms" className="btn btn-small">
+                    <Link to="/rooms?new=1" className="btn btn-small">
                       <DoorOpen size={16} /> Start a room instead
                     </Link>
                   }

@@ -9,9 +9,10 @@ from flask import Blueprint, g, jsonify, request
 from .. import demo
 from ..errors import ApiError, bad_request, forbidden, not_found
 from ..extensions import db
+from ..geohash import PRECISION, is_valid, neighbours
 from ..models import Room, RoomMember, SongRequest, SpotifyAccount, User
 from ..music import spotify
-from ..music.nowplaying import controlled, refresh_many, settle, show_started
+from ..music.nowplaying import controlled, refresh_many, settle, show_started, track_json
 from ..security import auth_required, limiter
 from ..textfilter import has_abuse, mask
 from ..util import clean_text, iso, utcnow
@@ -25,6 +26,7 @@ HOURS = (2, 4, 6, 12)
 MAX_HOSTED = 3
 MAX_MEMBERS = 300
 MAX_OPEN_REQUESTS = 3
+MAX_NEARBY = 20
 
 
 # ---------------------------------------------------------------- helpers
@@ -36,6 +38,13 @@ def _new_code() -> str:
         if not Room.query.filter_by(code=code).first():
             return code
     raise ApiError(503, "busy", "Couldn't make a room code. Try again.")
+
+
+def _cell(value) -> str:
+    """A coarse area from the browser, as the radar takes it. Never a precise spot."""
+    if not isinstance(value, str) or not is_valid(value) or len(value) < PRECISION:
+        raise bad_request("Location wasn't readable. Try again.", "cell")
+    return value.lower()[:PRECISION]
 
 
 def _room(code: str) -> Room:
@@ -87,7 +96,16 @@ def _summary(room: Room, me: User, hidden: set[str]) -> dict:
         "memberCount": len(_member_ids(room, hidden)),
         "expiresAt": iso(room.expires_at),
         "endedAt": iso(room.ended_at),
+        "listed": room.cell is not None,
     }
+
+
+def _room_song(host: User) -> dict | None:
+    """The song a room's guests hear, for people deciding whether to walk in."""
+    t = track_json(host, for_self=False, hosting=True)
+    if not t:
+        return None
+    return {"title": t["title"], "artist": t["artist"], "art": t.get("art"), "playing": bool(t.get("playing"))}
 
 
 def _requests_json(room: Room, hidden: set[str], now_uri: str | None = None) -> list[dict]:
@@ -206,6 +224,7 @@ def create_room():
         raise bad_request("Give the room a name of at least 2 characters.", "name")
     if has_abuse(name):
         raise bad_request("Pick a different room name.", "name")
+    cell = _cell(body["cell"]) if body.get("cell") is not None else None
     hours = body.get("hours")
     if hours not in HOURS:
         raise bad_request("Choose how long the room stays open: 2, 4, 6 or 12 hours.", "hours")
@@ -215,13 +234,70 @@ def create_room():
     if hosting >= MAX_HOSTED:
         raise ApiError(409, "too_many_rooms", f"You can host {MAX_HOSTED} rooms at once. End one to start another.")
 
-    room = Room(code=_new_code(), name=name, host_id=me.id, expires_at=now + timedelta(hours=hours))
+    room = Room(code=_new_code(), name=name, host_id=me.id, expires_at=now + timedelta(hours=hours), cell=cell)
     db.session.add(room)
     db.session.flush()
     db.session.add(RoomMember(room_id=room.id, user_id=me.id, joined_at=now))
     demo.on_room_created(room)
     db.session.commit()
     return jsonify(room=_room_json(room, me)), 201
+
+
+@bp.get("/rooms/nearby")
+@auth_required()
+def nearby_rooms():
+    """Open rooms their hosts listed in your area or the one next to it. Rooms you're in are on your list already."""
+    me = g.user
+    limiter.hit(f"rooms:nearby:{me.id}", 120, 600, "That's a lot of looking. Give it a minute.")
+    my_cell = _cell(request.args.get("cell"))
+    demo.on_nearby(my_cell, me.id)
+    now = utcnow()
+    rooms = Room.query.filter(
+        Room.cell.in_({my_cell} | neighbours(my_cell)),
+        Room.ended_at.is_(None),
+        Room.expires_at > now,
+        Room.host_id != me.id,
+    ).all()
+    hidden = blocked_ids(me.id)
+    inside = (
+        {
+            m.room_id
+            for m in RoomMember.query.filter(
+                RoomMember.user_id == me.id,
+                RoomMember.left_at.is_(None),
+                RoomMember.room_id.in_([r.id for r in rooms]),
+            )
+        }
+        if rooms
+        else set()
+    )
+    hosts = {u.id: u for u in User.query.filter(User.id.in_({r.host_id for r in rooms}))} if rooms else {}
+    rooms = [
+        r
+        for r in rooms
+        if r.id not in inside and r.host_id not in hidden and r.host_id in hosts and hosts[r.host_id].age_verified
+    ]
+    counts = {r.id: len(_member_ids(r, hidden)) for r in rooms}
+    rooms.sort(key=lambda r: (r.cell != my_cell, -counts[r.id], -r.created_at.timestamp()))
+    rooms = rooms[:MAX_NEARBY]
+
+    refresh_many([hosts[r.host_id] for r in rooms], budget=3, hosts={r.host_id for r in rooms})
+    people = {p["id"]: p for p in people_json(me, list({r.host_id: hosts[r.host_id] for r in rooms}.values()))}
+    out = [
+        {
+            "code": r.code,
+            "name": r.name,
+            "hostName": hosts[r.host_id].name,
+            "host": people[r.host_id],
+            "memberCount": counts[r.id],
+            "expiresAt": iso(r.expires_at),
+            "zone": "here" if r.cell == my_cell else "around",
+            "nowPlaying": _room_song(hosts[r.host_id]),
+        }
+        for r in rooms
+    ]
+    db.session.commit()
+    return jsonify(rooms=out)
 
 
 @bp.get("/rooms/<code>/preview")
@@ -303,6 +379,19 @@ def end_room(code: str):
         room.ended_at = utcnow()
         db.session.commit()
     return jsonify(ok=True)
+
+
+@bp.post("/rooms/<code>/listing")
+@auth_required()
+def set_listing(code: str):
+    """List the room for people nearby (at the host's area now), or take it off and go back to code only."""
+    room = _hosted_room(code)
+    _live_room(room)
+    cell = (request.get_json(silent=True) or {}).get("cell")
+    room.cell = _cell(cell) if cell is not None else None
+    data = _room_json(room, g.user)
+    db.session.commit()
+    return jsonify(room=data)
 
 
 @bp.post("/rooms/<code>/requests")

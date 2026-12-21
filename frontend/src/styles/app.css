@@ -911,6 +911,147 @@ button.quick-card:hover {
   }
 }
 
+/* Near you: open rooms people listed around here */
+.near {
+  scroll-margin-top: var(--s6);
+}
+
+.near-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s5);
+  border: 1.5px dashed var(--p35);
+  border-radius: var(--r-panel);
+}
+
+.near-ask > svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.near-ask-text {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 16em;
+  min-width: 0;
+}
+
+.near-ask-title {
+  font-weight: 700;
+}
+
+.near-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: var(--s3);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.near-room {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--s4);
+  min-width: 0;
+  padding: var(--s3) var(--s4) var(--s3) var(--s3);
+  border: var(--line);
+  border-radius: var(--r-panel);
+}
+
+.near-art {
+  width: 72px;
+  border-radius: 50%;
+}
+
+.near-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.near-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--t-l);
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.near-song {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  font-size: var(--t-s);
+  font-weight: 600;
+}
+
+.near-song .eq {
+  flex: none;
+}
+
+.near-song-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.near-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.near-meta > span:last-child {
+  min-width: 0;
+}
+
+.near-join {
+  min-width: 76px;
+}
+
+@media (max-width: 520px) {
+  .near-room {
+    gap: var(--s3);
+  }
+
+  .near-art {
+    width: 56px;
+  }
+
+  .near-join {
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 var(--s4);
+  }
+
+}
+
+/* Start a room: list it for people nearby */
+.listing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+.listing-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.listing-title {
+  font-weight: 700;
+}
+
 /* ---------- Tabs ---------- */
 
 .tabs {
@@ -1544,4 +1685,14 @@ button.quick-card:hover {
 
 .start-panel .input::placeholder {
   color: var(--p55);
+}
+
+/* Room length: four choices that can shrink on the narrowest phones instead of pushing the page wide */
+.start-panel .seg {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.start-panel .seg button {
+  padding: 0 var(--s2);
 }

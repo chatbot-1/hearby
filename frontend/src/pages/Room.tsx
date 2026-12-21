@@ -1,4 +1,4 @@
-import { Check, Copy, LogOut, Power } from 'lucide-react'
+import { Check, Copy, LogOut, MapPin, Power } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -12,7 +12,7 @@ import { errorText, useToast } from '../components/Toasts'
 import { api, ApiError } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import type { Room as RoomT } from '../lib/types'
-import { formatLeft, parseDate, timeAgo, useNow, usePolling } from '../lib/util'
+import { currentCell, formatLeft, parseDate, timeAgo, useNow, usePolling } from '../lib/util'
 import '../styles/room.css'
 
 export function Room() {
@@ -72,7 +72,7 @@ export function Room() {
           <Empty
             title={`${p.name} has ended`}
             action={
-              <Link to="/rooms" className="btn btn-primary">
+              <Link to="/rooms?new=1" className="btn btn-primary">
                 Start your own room
               </Link>
             }
@@ -142,6 +142,22 @@ function RoomView({ room, reload }: { room: RoomT; reload: () => Promise<void> }
   const [confirm, setConfirm] = useState<'end' | 'leave' | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [listing, setListing] = useState(false)
+
+  // Host: let people nearby find the room in their Near you list (at your area now), or go back to code only.
+  const toggleListing = async () => {
+    setListing(true)
+    try {
+      const cell = room.listed ? null : await currentCell('to let people nearby find your room')
+      const { room: next } = await api.setRoomListing(room.code, cell)
+      await reload()
+      toast(next.listed ? 'People nearby can find this room' : 'Code only now')
+    } catch (e) {
+      toast(errorText(e), 'error')
+    } finally {
+      setListing(false)
+    }
+  }
 
   const joinUrl = `${window.location.origin}/r/${room.code}`
   const left = (parseDate(room.expiresAt) ?? now) - now
@@ -195,7 +211,19 @@ function RoomView({ room, reload }: { room: RoomT; reload: () => Promise<void> }
             </span>
           </div>
         </div>
-        <div className="room-controls">
+        <div className="room-controls row wrap">
+          {room.isHost && (
+            <button
+              type="button"
+              className="btn btn-small"
+              aria-pressed={!!room.listed}
+              disabled={listing}
+              onClick={toggleListing}
+              title={room.listed ? 'People nearby see this room. Tap to make it code only.' : 'Let people nearby find this room'}
+            >
+              <MapPin size={16} /> {room.listed ? 'Listed nearby' : 'List nearby'}
+            </button>
+          )}
           {room.isHost ? (
             <button type="button" className="btn btn-small" onClick={() => setConfirm('end')}>
               <Power size={16} /> End room

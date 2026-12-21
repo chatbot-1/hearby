@@ -47,17 +47,18 @@ export function geohash(lat: number, lon: number, precision = 6): string {
   return hash
 }
 
-export function currentCell(): Promise<string> {
+/** Your rough area (about 1 km), the only location that leaves the browser. `instead`: what to suggest if it can't. */
+export function currentCell(instead = 'to use the radar, or join a room instead'): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!('geolocation' in navigator)) {
-      reject(new Error("This browser can't share a location. Join a room instead: rooms don't need one."))
+      reject(new Error("This browser can't share a location. Join a room with its code instead."))
       return
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve(geohash(pos.coords.latitude, pos.coords.longitude, 6)),
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
-          reject(new Error('Location is blocked for this site. Allow it in your browser settings to use the radar, or join a room instead.'))
+          reject(new Error(`Location is blocked for this site. Allow it in your browser settings ${instead}.`))
         } else {
           reject(new Error("Couldn't get your location. Check that location services are on, then try again."))
         }
