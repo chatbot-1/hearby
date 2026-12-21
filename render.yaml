@@ -31,6 +31,7 @@ services:
         sync: false
       - key: SPOTIFY_CLIENT_ID
         sync: false
-      # https://hearby-api.onrender.com/api/auth/spotify/callback (this service's address)
+      # The web app's address + /auth/spotify/callback, e.g. https://hearby.controlatul.workers.dev/auth/spotify/callback.
+      # Spotify sends people back to the web app, never to this service's own address (Chrome flagged it once).
       - key: SPOTIFY_REDIRECT_URI
         sync: false

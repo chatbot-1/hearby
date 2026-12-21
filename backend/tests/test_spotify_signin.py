@@ -68,3 +68,51 @@ def test_no_account_is_created_for_someone_not_admitted(app, client, spotify_say
     client.get(f"/api/auth/spotify/callback?state={_start(client)}&code=abc")
     with app.app_context():
         assert User.query.count() == 0
+
+
+# ---------------------------------------------------------------- finishing from the web app
+# In production Spotify sends people back to the web app, which posts code and state to /auth/spotify/finish.
+# People then never open the API's own address (Chrome flagged hearby-api.onrender.com as a "dangerous site").
+
+
+@pytest.fixture
+def spotify_admits(monkeypatch, fake_spotify):
+    """Spotify knows this person: the token works, the profile answers, taste comes back empty."""
+    monkeypatch.setattr(spotify, "exchange_code", lambda code, verifier: {"access_token": "at", "refresh_token": "rt", "expires_in": 3600})
+    monkeypatch.setattr(spotify, "profile", lambda _token: {"id": "sp_mira", "display_name": "Mira", "images": []})
+    fake_spotify.install(lambda acc, method, path, **kw: fake_spotify.Response(200, {"items": []}))
+
+
+def _finish(client, **body):
+    res = client.post("/api/auth/spotify/finish", json=body)
+    assert res.status_code == 200
+    return res.get_json()["back"]
+
+
+def test_finishing_from_the_web_app_signs_in(client, spotify_admits):
+    back = _finish(client, code="abc", state=_start(client))
+    assert set(back) == {"token"}
+    me = client.get("/api/me", headers={"Authorization": f"Bearer {back['token']}"})
+    assert me.status_code == 200
+    assert me.get_json()["me"]["name"] == "Mira"
+
+
+def test_finishing_from_the_web_app_offers_the_waitlist(client, spotify_says):
+    spotify_says(403)
+    back = _finish(client, code="abc", state=_start(client))
+    assert back["reason"] == "not_invited"
+    assert "token" not in back
+
+
+def test_a_sign_in_link_works_once(client, spotify_admits):
+    state = _start(client)
+    assert "token" in _finish(client, code="abc", state=state)
+    assert _finish(client, code="abc", state=state) == {"error": "That sign-in link expired. Start again."}
+
+
+def test_finishing_with_a_made_up_state_is_refused(client, spotify_admits):
+    assert _finish(client, code="abc", state="not-a-real-state") == {"error": "That sign-in link expired. Start again."}
+
+
+def test_cancelling_reaches_the_web_app_as_an_error(client):
+    assert _finish(client, error="access_denied", state=_start(client)) == {"error": "Spotify sign-in was cancelled."}

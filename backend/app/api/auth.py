@@ -127,18 +127,19 @@ def _back(**params) -> "redirect":
     return redirect(f"{frontend}/auth/callback#" + urlencode(params, quote_via=quote))
 
 
-def _finish(st: OAuthState, existing_owner_id: str | None, attach, display_name: str):
-    """Shared end of both OAuth flows: link to the signed-in user, or sign in / create an account."""
+def _finish(st: OAuthState, existing_owner_id: str | None, attach, display_name: str) -> dict:
+    """Shared end of both OAuth flows: link to the signed-in user, or sign in / create an account.
+    Returns what the web app gets back: token, linked, or error (and maybe a reason)."""
     if st.mode == "link":
         user = db.session.get(User, st.user_id) if st.user_id else None
         if not user:
-            return _back(error="Your session ended. Sign in again, then connect.")
+            return {"error": "Your session ended. Sign in again, then connect."}
         if existing_owner_id and existing_owner_id != user.id:
-            return _back(error="That music account is already linked to another Hearby account.")
+            return {"error": "That music account is already linked to another Hearby account."}
         attach(user)
         sync_taste(user)
         db.session.commit()
-        return _back(linked="1")
+        return {"linked": "1"}
 
     user = db.session.get(User, existing_owner_id) if existing_owner_id else None
     if not user:
@@ -149,7 +150,7 @@ def _finish(st: OAuthState, existing_owner_id: str | None, attach, display_name:
     sync_taste(user)
     token = issue_token(user)
     db.session.commit()
-    return _back(token=token)
+    return {"token": token}
 
 
 # ---------- Spotify ----------
@@ -166,24 +167,38 @@ def spotify_start():
 
 @bp.get("/auth/spotify/callback")
 def spotify_callback():
-    if request.args.get("error"):
-        return _back(error="Spotify sign-in was cancelled.")
+    """Spotify sends people here when SPOTIFY_REDIRECT_URI points at the API (local development)."""
+    return _back(**_spotify_result(request.args))
+
+
+@bp.post("/auth/spotify/finish")
+def spotify_finish():
+    """In production Spotify sends people back to the web app, which posts what it got here.
+    People then never open the API's own address, which browsers' safe-browsing lists treat with suspicion."""
+    body = request.get_json(silent=True) or {}
+    return jsonify(back=_spotify_result({k: str(body.get(k) or "") for k in ("code", "state", "error")}))
+
+
+def _spotify_result(args) -> dict:
+    """Finishes a Spotify sign-in from what Spotify sent back (code and state, or error)."""
+    if args.get("error"):
+        return {"error": "Spotify sign-in was cancelled."}
     try:
-        st = _take_state("spotify", request.args.get("state"))
-        tok = spotify.exchange_code(request.args.get("code", ""), st.verifier or "")
+        st = _take_state("spotify", args.get("state"))
+        tok = spotify.exchange_code(args.get("code", ""), st.verifier or "")
         prof = spotify.profile(tok["access_token"])
     except ApiError as e:
-        return _back(error=e.message)
+        return {"error": e.message}
     except spotify.SpotifyError as e:
         current_app.logger.warning("Spotify callback failed: %s", e)
         if e.status == 403:
             # Personal-tier apps only admit accounts added under User Management in the Spotify dashboard.
             # reason=not_invited makes the page offer the waitlist (an email with the details filled in).
-            return _back(
-                error="Spotify is invite-only on Hearby for now, and this account isn't on the list yet.",
-                reason="not_invited",
-            )
-        return _back(error="Spotify didn't finish the sign-in. Try again.")
+            return {
+                "error": "Spotify is invite-only on Hearby for now, and this account isn't on the list yet.",
+                "reason": "not_invited",
+            }
+        return {"error": "Spotify didn't finish the sign-in. Try again."}
 
     spotify_id = prof["id"]
     existing = SpotifyAccount.query.filter_by(spotify_id=spotify_id).first()
@@ -236,4 +251,4 @@ def lastfm_callback():
         acc.username = username
         acc.session_key = key
 
-    return _finish(st, existing.user_id if existing else None, attach, username)
+    return _back(**_finish(st, existing.user_id if existing else None, attach, username))

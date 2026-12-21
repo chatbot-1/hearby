@@ -47,7 +47,7 @@ Hearby creates its own tables on first start. The connection is encrypted automa
    | `DATABASE_URL` | the `mysql://…` line from step 1 |
    | `FRONTEND_URL` | `https://hearby.pages.dev` (fix it in step 4 if Cloudflare gives another) |
    | `SPOTIFY_CLIENT_ID` | your Spotify app's Client ID |
-   | `SPOTIFY_REDIRECT_URI` | `https://hearby-api.onrender.com/api/auth/spotify/callback` |
+   | `SPOTIFY_REDIRECT_URI` | `https://<your web app address>/auth/spotify/callback` (for example `https://hearby.controlatul.workers.dev/auth/spotify/callback`) |
 
    `SECRET_KEY` is generated for you. `PRODUCTION=1` and `DEMO_MODE=0` are already set.
 4. **Apply**. The first build takes a few minutes.
@@ -101,7 +101,8 @@ Links such as `/r/ABC123` open the app directly: Pages does this by itself, so n
 
 1. **Render**: if Cloudflare's address isn't exactly `https://hearby.pages.dev`, open the service, then **Environment**, and set `FRONTEND_URL` to the real one. Saving redeploys.
 2. **Spotify dashboard** (developer.spotify.com/dashboard): open your app, then **Settings**, then **Edit**.
-   - Under **Redirect URIs**, add `https://hearby-api.onrender.com/api/auth/spotify/callback` and **Save**.
+   - Under **Redirect URIs**, add your web app's address followed by `/auth/spotify/callback` (the same value as `SPOTIFY_REDIRECT_URI` on Render) and **Save**.
+   - Spotify sends people back to the web app, which finishes the sign-in with the API in the background. People never open the API's `onrender.com` address, which Chrome's Safe Browsing once flagged as a "Dangerous site".
    - Keep the `127.0.0.1` one so local development still works.
 3. **Last.fm** (optional): in Render, add these three. Then redeploy.
    - `LASTFM_API_KEY`
@@ -157,7 +158,7 @@ The site addresses are at the top of each workflow file (`API_URL`, `SITE_URL`).
 | `DATABASE_URL` | `mysql://USER:PASSWORD@HOST:4000/hearby` |
 | `FRONTEND_URL` | `https://hearby.pages.dev` |
 | `SPOTIFY_CLIENT_ID` | your Client ID |
-| `SPOTIFY_REDIRECT_URI` | `https://hearby-api.onrender.com/api/auth/spotify/callback` |
+| `SPOTIFY_REDIRECT_URI` | `https://<your web app address>/auth/spotify/callback` (for example `https://hearby.controlatul.workers.dev/auth/spotify/callback`) |
 | `DEMO_MODE` | `0` |
 | `LASTFM_*` | optional, see step 4 |
 | `EXTRA_ORIGINS` | optional: more web app addresses, comma separated |

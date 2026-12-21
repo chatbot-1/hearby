@@ -83,7 +83,9 @@ class Config:
     COMMIT = os.getenv("RENDER_GIT_COMMIT", "").strip()
 
     # Spotify: register this exact redirect URI in the Spotify dashboard.
-    # Spotify does not accept "localhost", so it points at 127.0.0.1.
+    # Locally it points at the API (Spotify does not accept "localhost", so 127.0.0.1), which redirects back.
+    # In production it is the web app's /auth/spotify/callback page, which posts to /api/auth/spotify/finish,
+    # so nobody opens the API's own address (Chrome flagged hearby-api.onrender.com as a "dangerous site").
     SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "").strip()
     SPOTIFY_REDIRECT_URI = os.getenv("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:5050/api/auth/spotify/callback")
 

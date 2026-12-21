@@ -32,6 +32,7 @@ export function App() {
       <Route path="/start" element={<Onboarding />} />
       <Route path="/signin" element={<SignIn />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
+      <Route path="/auth/spotify/callback" element={<AuthCallback />} />
       <Route path="/join" element={<Join />} />
       <Route path="/join/:code" element={<JoinRedirect />} />
       <Route
