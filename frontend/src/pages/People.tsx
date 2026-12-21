@@ -77,7 +77,7 @@ export function People() {
               title="No connections yet"
               action={
                 <div className="row wrap" style={{ justifyContent: 'center' }}>
-                  <Link to="/rooms" className="btn btn-primary">
+                  <Link to="/rooms?find=1" className="btn btn-primary">
                     <DoorOpen size={18} /> Find a room
                   </Link>
                   <Link to="/radar" className="btn">

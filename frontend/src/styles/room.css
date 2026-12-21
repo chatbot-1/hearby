@@ -473,3 +473,9 @@
     grid-row: auto;
   }
 }
+
+/* Host: listed for people nearby */
+.room-controls .btn[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--p12);
+}
