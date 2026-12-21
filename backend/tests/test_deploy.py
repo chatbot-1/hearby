@@ -79,6 +79,14 @@ def test_health_answers_without_touching_the_database(app, client):
     assert queries == []
 
 
+def test_health_names_the_commit_render_runs(app, client):
+    """The GitHub workflow waits for this to match the pushed commit before calling the deploy done."""
+    app.config["COMMIT"] = "0123456789abcdef0123456789abcdef01234567"
+    res = client.get("/api/health")
+    assert res.get_json() == {"ok": True, "commit": "0123456789abcdef0123456789abcdef01234567"}
+    assert res.headers["Cache-Control"] == "no-store"
+
+
 # ---------------------------------------------------------------- the visitor's address
 
 

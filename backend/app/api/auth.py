@@ -178,8 +178,10 @@ def spotify_callback():
         current_app.logger.warning("Spotify callback failed: %s", e)
         if e.status == 403:
             # Personal-tier apps only admit accounts added under User Management in the Spotify dashboard.
+            # reason=not_invited makes the page offer the waitlist (an email with the details filled in).
             return _back(
-                error="This Spotify account isn't on Hearby's invite list yet. Ask whoever invited you to add it, or add artists by hand."
+                error="Spotify is invite-only on Hearby for now, and this account isn't on the list yet.",
+                reason="not_invited",
             )
         return _back(error="Spotify didn't finish the sign-in. Try again.")
 

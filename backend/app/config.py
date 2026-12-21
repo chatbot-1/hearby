@@ -78,6 +78,10 @@ class Config:
     # Empty uses the connection's own address, which is right when nothing sits in front of the API.
     CLIENT_IP_HEADER = os.getenv("CLIENT_IP_HEADER", "X-Forwarded-For" if ON_RENDER else "").strip()
 
+    # The Git commit this server runs, which Render provides. /api/health reports it, so the GitHub workflow
+    # can tell when a push has gone live. Empty when running locally.
+    COMMIT = os.getenv("RENDER_GIT_COMMIT", "").strip()
+
     # Spotify: register this exact redirect URI in the Spotify dashboard.
     # Spotify does not accept "localhost", so it points at 127.0.0.1.
     SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "").strip()

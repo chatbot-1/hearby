@@ -35,7 +35,7 @@ os.environ.update(
         "PRODUCTION": "0",
     }
 )
-for _name in ("REDIS_URL", "RENDER", "CLIENT_IP_HEADER", "EXTRA_ORIGINS", "DATABASE_SSL"):
+for _name in ("REDIS_URL", "RENDER", "RENDER_GIT_COMMIT", "CLIENT_IP_HEADER", "EXTRA_ORIGINS", "DATABASE_SSL"):
     os.environ.pop(_name, None)
 
 
@@ -72,6 +72,7 @@ def app(tmp_path, app_config, monkeypatch):
         "PRODUCTION": False,
         "CLIENT_IP_HEADER": "",
         "EXTRA_ORIGINS": [],
+        "COMMIT": "",
         **app_config,
     }
     assert str(tmp_path) in settings["SQLALCHEMY_DATABASE_URI"], "tests must never use the real database"

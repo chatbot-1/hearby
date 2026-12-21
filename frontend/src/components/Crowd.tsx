@@ -538,6 +538,8 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
       last = now
       par.x += (ptr.nx - par.x) * 0.05
       par.y += (ptr.ny - par.y) * 0.05
+      // One bad number would hide the whole crowd until the page reloads
+      if (!Number.isFinite(par.x) || !Number.isFinite(par.y)) par.x = par.y = 0
 
       if (!reduce) {
         for (const p of parties) {
@@ -748,8 +750,10 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
       const box = root.getBoundingClientRect()
       ptr.x = e.clientX - box.left
       ptr.y = e.clientY - box.top
-      ptr.nx = ptr.x / w - 0.5
-      ptr.ny = ptr.y / h - 0.5
+      // Measured here, not from the layout: the mouse can move before the crowd is laid out (w = 0),
+      // and dividing by that would leave every dot at NaN for good
+      ptr.nx = box.width > 0 ? clamp01(ptr.x / box.width) - 0.5 : 0
+      ptr.ny = box.height > 0 ? clamp01(ptr.y / box.height) - 0.5 : 0
       ptr.inside = e.pointerType === 'mouse' || e.pointerType === 'pen'
       ptr.onControl = Boolean((e.target as Element | null)?.closest?.('a, button, input, [data-control]'))
       if (Math.hypot(ptr.x - rest.x, ptr.y - rest.y) > 8) {
@@ -856,6 +860,8 @@ export function Crowd({ people, maxPops = 2, every = 2800 }: { people: CrowdPers
         d.q2 = zones.q2.some((q) => inside(d.gx, d.gy, q))
       }
       for (const p of popsRef.current) if (zones.q0.some((q) => overlaps(p.rect, q))) leave(p)
+      // Measuring resets the canvas; with reduced motion no frame loop repaints it
+      if (reduce) draw(performance.now())
     }
     fonts.addEventListener('loadingdone', onFonts)
 

@@ -1635,3 +1635,31 @@ button.quick-card:hover {
 .start-panel .seg button {
   padding: 0 var(--s2);
 }
+
+/* ---------- Spotify waitlist (sign-in callback) ---------- */
+
+.waitlist-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+}
+
+/* One click selects the whole address, for anyone copying it by hand */
+.waitlist-email {
+  font-weight: 600;
+  user-select: all;
+  text-shadow: 0 0 16px var(--ground);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Phones: the address gets its own line, Copy and Gmail sit together under it */
+@media (max-width: 520px) {
+  .waitlist-email {
+    flex-basis: 100%;
+  }
+}
