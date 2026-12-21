@@ -259,6 +259,9 @@ export const api = {
   logout: () => post<{ ok: true }>('/auth/logout'),
   oauthStart: (provider: 'spotify' | 'lastfm', mode: 'login' | 'link') =>
     post<{ url: string }>(`/auth/${provider}/start`, { mode }),
+  /** Spotify sent the person back to this app: hand its answer to the API. `back` holds token, linked or error. */
+  spotifyFinish: (input: { code: string; state: string; error: string }) =>
+    post<{ back: Record<string, string> }>('/auth/spotify/finish', input),
 
   me: () => get<{ me: Me }>('/me'),
   updateMe: (input: Partial<{ name: string; tagline: string; shareMode: ShareMode; privateSession: boolean; showPhoto: boolean }>) =>

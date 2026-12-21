@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Logo } from '../components/bits'
 import { DotField } from '../components/DotField'
 import { errorText, useToast } from '../components/Toasts'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { nextStore, useAuth } from '../lib/auth'
 import { WAITLIST_EMAIL, waitlistGmail, waitlistMailto } from '../lib/waitlist'
 import { ONBOARDING_RESUME } from './Onboarding'
@@ -87,17 +87,28 @@ export function AuthCallback() {
   useEffect(() => {
     if (ran.current) return
     ran.current = true
-    const params = new URLSearchParams(window.location.hash.slice(1))
+    const fromSpotify = window.location.pathname === '/auth/spotify/callback'
+    const sent = new URLSearchParams(fromSpotify ? window.location.search : window.location.hash.slice(1))
+    // Drop the one-time code or token from the address bar (and from history)
     window.history.replaceState(null, '', window.location.pathname)
-    const err = params.get('error')
-    if (err) {
-      setError(err)
-      // Spotify only admits accounts added by hand while Hearby is on its Personal tier
-      setNotInvited(params.get('reason') === 'not_invited')
-      return
-    }
-    const token = params.get('token')
     ;(async () => {
+      let params = sent
+      if (fromSpotify) {
+        try {
+          params = new URLSearchParams(await finishSpotify(sent))
+        } catch (e) {
+          setError(errorText(e))
+          return
+        }
+      }
+      const err = params.get('error')
+      if (err) {
+        setError(err)
+        // Spotify only admits accounts added by hand while Hearby is on its Personal tier
+        setNotInvited(params.get('reason') === 'not_invited')
+        return
+      }
+      const token = params.get('token')
       const me = token ? await signIn(token) : await refresh()
       if (!me) {
         setError('That sign-in didn’t finish. Try again.')
@@ -143,6 +154,23 @@ export function AuthCallback() {
       )}
     </CenterStage>
   )
+}
+
+/**
+ * In production Spotify sends people back to this app (not to the API's address, which Chrome once flagged),
+ * and the API finishes the sign-in from here. A sleeping server can turn the first try away before it
+ * reaches Hearby, so that case is tried again; the one-time code is only spent once Hearby has it.
+ */
+async function finishSpotify(sent: URLSearchParams): Promise<Record<string, string>> {
+  const input = { code: sent.get('code') ?? '', state: sent.get('state') ?? '', error: sent.get('error') ?? '' }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return (await api.spotifyFinish(input)).back
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'waking') || attempt >= 5) throw e
+      await new Promise((resolve) => window.setTimeout(resolve, Math.min(2000 * 2 ** attempt, 10000)))
+    }
+  }
 }
 
 /** Spotify said no because this account isn't on the app's list yet: ask for a spot by email. */
