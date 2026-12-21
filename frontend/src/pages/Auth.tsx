@@ -1,11 +1,12 @@
-import { Music2, Radio } from 'lucide-react'
+import { Check, Copy, Mail, Music2, Radio } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Logo } from '../components/bits'
 import { DotField } from '../components/DotField'
-import { errorText } from '../components/Toasts'
+import { errorText, useToast } from '../components/Toasts'
 import { api } from '../lib/api'
 import { nextStore, useAuth } from '../lib/auth'
+import { WAITLIST_EMAIL, waitlistGmail, waitlistMailto } from '../lib/waitlist'
 import { ONBOARDING_RESUME } from './Onboarding'
 
 function CenterStage({ children }: { children: React.ReactNode }) {
@@ -80,6 +81,7 @@ export function AuthCallback() {
   const { me, signIn, refresh } = useAuth()
   const navigate = useNavigate()
   const [error, setError] = useState('')
+  const [notInvited, setNotInvited] = useState(false)
   const ran = useRef(false)
 
   useEffect(() => {
@@ -90,6 +92,8 @@ export function AuthCallback() {
     const err = params.get('error')
     if (err) {
       setError(err)
+      // Spotify only admits accounts added by hand while Hearby is on its Personal tier
+      setNotInvited(params.get('reason') === 'not_invited')
       return
     }
     const token = params.get('token')
@@ -110,7 +114,9 @@ export function AuthCallback() {
 
   return (
     <CenterStage>
-      {error ? (
+      {notInvited ? (
+        <Waitlist signedIn={Boolean(me)} />
+      ) : error ? (
         <>
           <h1 className="center-title">Sign-in didn’t finish.</h1>
           <p className="lede">{error}</p>
@@ -136,6 +142,57 @@ export function AuthCallback() {
         </>
       )}
     </CenterStage>
+  )
+}
+
+/** Spotify said no because this account isn't on the app's list yet: ask for a spot by email. */
+function Waitlist({ signedIn }: { signedIn: boolean }) {
+  const toast = useToast()
+  const [copied, setCopied] = useState(false)
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(WAITLIST_EMAIL)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast('Copy didn’t work here. Select the address instead.', 'error')
+    }
+  }
+
+  return (
+    <>
+      <h1 className="center-title">
+        Spotify is <span className="nowrap">invite-only</span> for now.
+      </h1>
+      <p className="lede">While Hearby is new, Spotify lets in only the people we add. Email us and we’ll add you.</p>
+      <a href={waitlistMailto} className="btn btn-primary btn-big">
+        <Mail size={20} aria-hidden="true" /> Email to join
+      </a>
+      <div className="waitlist-address">
+        <span className="waitlist-email">{WAITLIST_EMAIL}</span>
+        <button type="button" className="btn btn-quiet btn-small" onClick={copy}>
+          {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />} {copied ? 'Copied' : 'Copy'}
+        </button>
+        <a href={waitlistGmail} target="_blank" rel="noopener noreferrer" className="btn btn-quiet btn-small">
+          Open Gmail
+        </a>
+      </div>
+      <div className="row wrap" style={{ justifyContent: 'center' }}>
+        {signedIn ? (
+          <Link to="/you" className="btn">
+            Back to your profile
+          </Link>
+        ) : (
+          <Link to="/start?manual=1" className="btn">
+            Add artists by hand
+          </Link>
+        )}
+        <Link to={signedIn ? '/you' : '/signin'} className="btn btn-quiet">
+          Added already? Try again
+        </Link>
+      </div>
+    </>
   )
 }
 

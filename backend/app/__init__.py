@@ -177,8 +177,12 @@ def create_app(config: type = Config) -> Flask:
 
     @app.get("/api/health")
     def health():
-        """Never touches the database: the web app pings it to wake a sleeping server early."""
-        return {"ok": True}, 200, {"Cache-Control": "no-store"}
+        """Never touches the database: the web app pings it to wake a sleeping server early.
+        On Render it also names the commit it runs, which the GitHub deploy check waits for."""
+        body = {"ok": True}
+        if app.config.get("COMMIT"):
+            body["commit"] = app.config["COMMIT"]
+        return body, 200, {"Cache-Control": "no-store"}
 
     with app.app_context():
         _prepare_database()

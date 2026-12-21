@@ -114,6 +114,19 @@ Links such as `/r/ABC123` open the app directly: Pages does this by itself, so n
 2. Sign in with Spotify. You land on Now.
 3. Start a room and copy its link. Open the link in a private window: the room loads.
 
+## 6. See each push go live
+
+Every push to `main` deploys by itself. Two GitHub workflows (in `.github/workflows/`) tell you when it's done:
+
+| Workflow | Runs when | Checks |
+| --- | --- | --- |
+| **Backend** | `backend/` changed | **Tests** (pytest), then **Live on Render**: waits until `/api/health` reports the new commit |
+| **Frontend** | `frontend/` changed | **Build** (type-check and build), then **Live on Cloudflare**: waits until `/version.json` reports the new commit |
+
+Look at the **Actions** tab on GitHub, or the mark next to a commit: a green tick on "Live on …" means the change is online. A red cross on "Live on …" after 10 to 20 minutes means the deploy didn't happen: open that dashboard (Render or Cloudflare) to see why. Pull requests run only the tests and the build.
+
+The site addresses are at the top of each workflow file (`API_URL`, `SITE_URL`). Change them there if the addresses change.
+
 ---
 
 ## Good to know
@@ -129,7 +142,7 @@ Links such as `/r/ABC123` open the app directly: Pages does this by itself, so n
   - Render: 750 hours a month.
   - TiDB: 5 GB and 50 million request units a month; the cluster page shows usage.
   - Cloudflare: unlimited for the web app.
-- **Spotify Personal tier.** You plus up to 5 people you add under **User Management** can use Spotify in Hearby. Anyone can still join with a Hearby account and add artists by hand.
+- **Spotify Personal tier.** You plus up to 5 people you add under **User Management** can use Spotify in Hearby. Anyone can still join with a Hearby account and add artists by hand. Anyone Spotify turns away sees a waitlist screen that emails you (the address is in `frontend/src/lib/waitlist.ts`) with their name and Spotify email: add those under **User Management**, then they press "Try again".
 - **Redis isn't needed** while there's one API server. If you ever run more, create a free Upstash Redis and set `REDIS_URL` on Render.
 - **Local development is unchanged.** Run `python run.py` and `npm run dev`. Leave `VITE_API_URL` unset locally.
 
