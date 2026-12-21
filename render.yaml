@@ -1,0 +1,36 @@
+# Render Blueprint for the Hearby API (free web service). See DEPLOY.md.
+# In Render: New > Blueprint > pick this repo. Render asks for every value marked sync: false.
+services:
+  - type: web
+    name: hearby-api
+    runtime: python
+    plan: free
+    # Singapore sits closest to India; pick the TiDB region next to it (AWS ap-southeast-1).
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # One worker: the radar and rate limits live in this process unless REDIS_URL is set.
+    startCommand: gunicorn --workers 1 --threads 8 --timeout 60 --bind 0.0.0.0:$PORT run:app
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.18
+      - key: PRODUCTION
+        value: "1"
+      - key: DEMO_MODE
+        value: "0"
+      # Encrypts stored Spotify tokens. Generated once; never change it or everyone reconnects Spotify.
+      - key: SECRET_KEY
+        generateValue: true
+      # mysql://USER:PASSWORD@HOST:4000/hearby from TiDB Cloud
+      - key: DATABASE_URL
+        sync: false
+      # https://hearby.pages.dev (your Cloudflare Pages address, no trailing slash)
+      - key: FRONTEND_URL
+        sync: false
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      # https://hearby-api.onrender.com/api/auth/spotify/callback (this service's address)
+      - key: SPOTIFY_REDIRECT_URI
+        sync: false

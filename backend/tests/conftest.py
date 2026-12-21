@@ -32,9 +32,11 @@ os.environ.update(
         "FRONTEND_URL": "http://localhost:5173",
         "LASTFM_API_KEY": "",
         "LASTFM_SHARED_SECRET": "",
+        "PRODUCTION": "0",
     }
 )
-os.environ.pop("REDIS_URL", None)
+for _name in ("REDIS_URL", "RENDER", "CLIENT_IP_HEADER", "EXTRA_ORIGINS", "DATABASE_SSL"):
+    os.environ.pop(_name, None)
 
 
 # ---------------------------------------------------------------- the app
@@ -67,6 +69,9 @@ def app(tmp_path, app_config, monkeypatch):
         "LASTFM_API_KEY": "",
         "LASTFM_SHARED_SECRET": "",
         "LASTFM_CALLBACK_URL": "http://localhost:5173/api/auth/lastfm/callback",
+        "PRODUCTION": False,
+        "CLIENT_IP_HEADER": "",
+        "EXTRA_ORIGINS": [],
         **app_config,
     }
     assert str(tmp_path) in settings["SQLALCHEMY_DATABASE_URI"], "tests must never use the real database"

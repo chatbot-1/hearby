@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from datetime import timedelta
 from functools import wraps
 
-from flask import g, request
+from flask import current_app, g, request
 
 from .errors import ApiError
 from .extensions import db
@@ -18,6 +18,16 @@ from .presence import redis, redis_client
 from .util import utcnow
 
 log = logging.getLogger(__name__)
+
+
+def client_ip() -> str:
+    """The visitor's address. Behind a proxy, the first address in CLIENT_IP_HEADER is the visitor's."""
+    header = current_app.config.get("CLIENT_IP_HEADER")
+    if header:
+        first = request.headers.get(header, "").split(",")[0].strip()
+        if first:
+            return first[:64]
+    return request.remote_addr or "unknown"
 
 
 def hash_token(token: str) -> str:

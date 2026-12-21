@@ -1,0 +1,10 @@
+// Only used if Cloudflare deploys the app as a Worker (Workers Builds). Cloudflare Pages ignores this file.
+// "single-page-application" serves index.html for any link like /r/ABC123, so the app opens on that page.
+{
+  "name": "hearby",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

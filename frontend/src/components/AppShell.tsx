@@ -1,7 +1,8 @@
-import { AudioLines, CircleUser, Disc3, Radar, Users } from 'lucide-react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { ArrowLeft, AudioLines, CircleUser, Disc3, Radar, Users } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { api } from '../lib/api'
+import { api, cached } from '../lib/api'
+import { useBack } from '../lib/nav'
 import { formatCountdown, parseDate, useNow, usePolling } from '../lib/util'
 import { Logo } from './bits'
 
@@ -16,15 +17,18 @@ const NAV = [
 export function AppShell() {
   const { me } = useAuth()
   // Light poll so the People tab can show waiting requests anywhere in the app.
-  const { data: connects } = usePolling(me ? () => api.connects() : null, 20000, me?.id ?? 'anon')
+  const { data: connects } = usePolling(me ? () => api.connects() : null, 20000, me?.id ?? 'anon', cached.connects)
   const incoming = connects?.incoming.length ?? 0
 
   return (
     <div className="shell">
       <aside className="rail" aria-label="Main">
-        <NavLink to="/now" className="rail-logo" aria-label="Hearby home">
-          <Logo />
-        </NavLink>
+        <div className="rail-top">
+          <Link to="/" className="rail-logo" aria-label="Hearby home">
+            <Logo />
+          </Link>
+          <BackButton />
+        </div>
         <nav className="rail-nav">
           {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} className="rail-link">
@@ -44,9 +48,12 @@ export function AppShell() {
       </aside>
 
       <header className="topbar">
-        <NavLink to="/now" aria-label="Hearby home">
-          <Logo size="s" />
-        </NavLink>
+        <div className="topbar-start">
+          <BackButton />
+          <Link to="/" className="topbar-logo" aria-label="Hearby home">
+            <Logo size="s" />
+          </Link>
+        </div>
         <VisibilityBadge />
       </header>
 
@@ -66,6 +73,18 @@ export function AppShell() {
         ))}
       </nav>
     </div>
+  )
+}
+
+/** Back to the previous screen. A chat has its own back in its header, so none here. */
+function BackButton() {
+  const { show, back } = useBack()
+  const { pathname } = useLocation()
+  if (!show || pathname.startsWith('/chat/')) return null
+  return (
+    <button type="button" className="btn btn-icon back-btn" onClick={back} aria-label="Back" title="Back">
+      <ArrowLeft size={20} aria-hidden="true" />
+    </button>
   )
 }
 

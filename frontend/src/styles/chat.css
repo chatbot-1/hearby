@@ -12,6 +12,17 @@
   }
 }
 
+/* The composer stays above the "waking up" card (global.css) while it shows */
+:root[data-waking] .chat {
+  height: calc(100dvh - 61px - var(--nav-h) - env(safe-area-inset-bottom) - var(--s4) - var(--wake-h) - var(--s2));
+}
+
+@media (min-width: 900px) {
+  :root[data-waking] .chat {
+    height: calc(100dvh - var(--s6) - var(--wake-h) - var(--s2));
+  }
+}
+
 .chat-head {
   display: flex;
   align-items: center;

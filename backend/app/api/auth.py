@@ -11,13 +11,14 @@ from ..extensions import db
 from ..models import LastfmAccount, OAuthState, SpotifyAccount, User
 from ..music import lastfm, spotify
 from ..music.nowplaying import paused, sync_taste
-from ..security import auth_required, current_user, end_session, issue_token, limiter
+from ..security import auth_required, client_ip, current_user, end_session, issue_token, limiter
 from ..textfilter import has_abuse
 from ..util import clean_text, utcnow
 from ..views import me_json
 
 bp = Blueprint("auth", __name__)
 STATE_TTL = timedelta(minutes=15)
+SIGNUP_LIMIT, SIGNUP_WINDOW_S = 60, 600  # new accounts per address per 10 minutes
 
 
 @bp.get("/config")
@@ -52,7 +53,8 @@ def _profile_input(body: dict) -> tuple[str, int]:
 
 @bp.post("/auth/signup")
 def signup():
-    limiter.hit(f"signup:{request.remote_addr}", 20, 3600, "Too many new accounts from here. Try again in an hour.")
+    # One Wi-Fi can hold a whole party, so this only stops a script, not a crowd joining a room.
+    limiter.hit(f"signup:{client_ip()}", SIGNUP_LIMIT, SIGNUP_WINDOW_S, "Too many new accounts from here. Try again in a few minutes.")
     name, birth_year = _profile_input(request.get_json(silent=True) or {})
     user = User(name=name, birth_year=birth_year, age_verified=True, consented_at=utcnow())
     db.session.add(user)

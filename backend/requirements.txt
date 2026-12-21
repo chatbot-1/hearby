@@ -5,7 +5,11 @@ requests>=2.32
 python-dotenv>=1.0
 # Encrypts Spotify and Last.fm tokens in the database
 cryptography>=44
-# MySQL driver, used once DATABASE_URL points at MySQL
+# MySQL driver, used once DATABASE_URL points at MySQL or TiDB
 PyMySQL>=1.1
+# Trusted certificates for the encrypted connection to a hosted database
+certifi>=2024.2
 # Shared radar and rate limits, used only when REDIS_URL is set
 redis>=5
+# Production web server (Render runs it; python run.py stays the local way)
+gunicorn>=23
